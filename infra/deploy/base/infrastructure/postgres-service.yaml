@@ -1,4 +1,4 @@
-# Provides the in-cluster database endpoint for the local PostgreSQL StatefulSet.
+# Provides the in-cluster database endpoint for the PostgreSQL StatefulSet.
 
 apiVersion: v1
 kind: Service

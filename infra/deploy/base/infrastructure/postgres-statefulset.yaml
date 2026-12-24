@@ -1,4 +1,4 @@
-# Runs local PostgreSQL with persistent storage, credential references, health checks, and
+# Runs PostgreSQL with persistent storage, credential references, health checks, and
 # resource limits.
 
 apiVersion: apps/v1
@@ -95,7 +95,3 @@ spec:
       spec:
         accessModes:
           - ReadWriteOnce
-        storageClassName: standard
-        resources:
-          requests:
-            storage: 1Gi
