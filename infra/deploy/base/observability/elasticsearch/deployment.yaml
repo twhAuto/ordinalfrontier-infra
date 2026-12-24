@@ -1,4 +1,4 @@
-# Runs Elasticsearch, which stores collected container logs, with the local stack's
+# Runs Elasticsearch, which stores collected container logs, with the stack's
 # configuration and resource settings.
 
 apiVersion: apps/v1

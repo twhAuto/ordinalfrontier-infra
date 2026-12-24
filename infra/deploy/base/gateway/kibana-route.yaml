@@ -1,4 +1,4 @@
-# Routes kibana.localhost traffic through the shared local gateway to Kibana.
+# Routes kibana.localhost traffic through the shared gateway to Kibana.
 
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute

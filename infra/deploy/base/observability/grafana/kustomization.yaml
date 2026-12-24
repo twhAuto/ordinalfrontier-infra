@@ -1,5 +1,5 @@
-# Assembles Grafana's local workload, service, and supporting resources for the
-# observability overlay.
+# Assembles Grafana's workload, service, and supporting resources for the
+# observability base.
 
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
@@ -15,6 +15,4 @@ configMapGenerator:
       - dashboards.yaml
   - name: battlefield-grafana-dashboards
     files:
-      - battlefield-overview.json
       - kubernetes-workloads.json
-      - battle-traces.json

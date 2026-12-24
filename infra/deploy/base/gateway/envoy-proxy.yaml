@@ -1,5 +1,4 @@
-# Configures Envoy's service as NodePort 30080, matching the host mapping in
-# infra/deploy/kind.yaml.
+# Configures Envoy's service as NodePort 30080, which the Kind cluster maps to a host port.
 
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: EnvoyProxy

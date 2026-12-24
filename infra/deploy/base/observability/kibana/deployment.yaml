@@ -1,4 +1,4 @@
-# Runs Kibana, which provides exploration of logs stored in Elasticsearch, with the local
+# Runs Kibana, which provides exploration of logs stored in Elasticsearch, with the
 # stack's configuration and resource settings.
 
 apiVersion: apps/v1
