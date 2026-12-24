@@ -1,4 +1,4 @@
-# Runs kube-state-metrics, which exports Kubernetes workload-state metrics, with the local
+# Runs kube-state-metrics, which exports Kubernetes workload-state metrics, with the
 # stack's configuration and resource settings.
 
 apiVersion: apps/v1

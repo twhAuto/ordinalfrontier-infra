@@ -1,5 +1,5 @@
-# Assembles Prometheus's local workload, service, and supporting resources for the
-# observability overlay.
+# Assembles Prometheus's workload, service, and supporting resources for the
+# observability base.
 
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
@@ -13,4 +13,3 @@ configMapGenerator:
   - name: battlefield-prometheus-config
     files:
       - prometheus.yml
-      - alerts.yml

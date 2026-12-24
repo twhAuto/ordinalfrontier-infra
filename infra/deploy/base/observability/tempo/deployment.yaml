@@ -1,4 +1,4 @@
-# Runs Tempo, which stores application traces for Grafana queries, with the local stack's
+# Runs Tempo, which stores application traces for Grafana queries, with the stack's
 # configuration and resource settings.
 
 apiVersion: apps/v1
