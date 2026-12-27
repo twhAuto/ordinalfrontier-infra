@@ -10,7 +10,7 @@ isolated `battlefield-agent` VM. Three things must hold for those battles to run
 The worker binary should also match the release production runs, so it speaks the
 same protocol as the gateway and supports current settings. Codex, Claude Code and
 Antigravity should match the releases pinned in
-[`infra/deploy/agent-vm/cli-releases.json`](../../infra/deploy/agent-vm/cli-releases.json),
+[`infra/deploy/agent-vm/cli-releases.json`](https://github.com/twhAuto/autonomous_battlefield/blob/main/infra/deploy/agent-vm/cli-releases.json),
 which their selectable models need.
 
 Application delivery does not touch the VM. The manually started Jenkins job
@@ -76,7 +76,7 @@ Apply repairs only what is needed:
 - **`resume-worker`:** resumes claims on a worker that an interrupted run left draining.
 - **`upgrade-worker`:** installs the production worker release; see [worker upgrades](#worker-upgrades).
 - **`upgrade-codex`, `upgrade-claude`, `upgrade-agy`:** install the pinned Codex, Claude Code or Antigravity release; see [CLI updates](#cli-updates).
-- **`sync-worker-config`** applies [managed settings](../../infra/deploy/agent-vm/managed-settings.json) to `/etc/battlefield-agent/config.yaml`. The `catalogProfiles` map selects the embedded catalog entry for each managed profile ID and replaces its inline model settings. The job also sets `agentConcurrency`, removing the key when the value is `null`. It validates the references with the production worker, drains active decisions, updates the guest file, ownership marker and registered host copy together, and restarts the worker.
+- **`sync-worker-config`** applies [managed settings](https://github.com/twhAuto/autonomous_battlefield/blob/main/infra/deploy/agent-vm/managed-settings.json) to `/etc/battlefield-agent/config.yaml`. The `catalogProfiles` map selects the embedded catalog entry for each managed profile ID and replaces its inline model settings. The job also sets `agentConcurrency`, removing the key when the value is `null`. It validates the references with the production worker, drains active decisions, updates the guest file, ownership marker and registered host copy together, and restarts the worker.
 
 Secret sync only proceeds when `worker.env` still matches its registered fingerprint
 and contains only the three expected settings. A drifted `worker.env` blocks every
@@ -155,7 +155,7 @@ SSH stdin.
 
 ## CLI updates
 
-[`infra/deploy/agent-vm/cli-releases.json`](../../infra/deploy/agent-vm/cli-releases.json)
+[`infra/deploy/agent-vm/cli-releases.json`](https://github.com/twhAuto/autonomous_battlefield/blob/main/infra/deploy/agent-vm/cli-releases.json)
 pins the release of each CLI on the guest, with the digest its publisher lists:
 
 | CLI | Pin | Source |
@@ -221,7 +221,7 @@ To change a release, including a rollback, set its version and digests in
 latest build, so keep an earlier build's URL and digest from this file's history to
 roll back. Set the matching `supportedVersionPrefix` on that CLI's profile in
 `backend/config.yaml` and
-[write the deployed copies](../architecture/configuration.md#change-a-setting); a test
+[write the deployed copies](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/configuration.md#change-a-setting); a test
 keeps the release and the prefix equal. Check every selectable model of that CLI with
 the new release, then merge, promote and run `apply`.
 
@@ -251,7 +251,7 @@ notice; run `apply` to update them.
 
 ## Model selection rollout
 
-1. [Edit the named model profile](../developer/backend-guide.md#configuration-and-authored-content).
+1. [Edit the named model profile](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/backend-guide.md#configuration-and-authored-content).
    Check the provider account's access to each model and the
    [CLI release pins](#cli-updates). The catalog defines which options the
    application offers. A subscription can have a narrower selection.
@@ -271,7 +271,7 @@ notice; run `apply` to update them.
 
 ## Context prefetch comparison
 
-First, the [comparison harness](../developer/ai-comparisons.md#live-comparisons)
+First, the [comparison harness](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/ai-comparisons.md#live-comparisons)
 can run matched frozen synthetic contexts without changing a cluster. Its total
 session timings include worker completion and are separate from battle timings.
 

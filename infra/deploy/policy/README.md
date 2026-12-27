@@ -2,7 +2,7 @@
 
 [`kubernetes/workload.rego`](kubernetes/workload.rego) contains the Conftest checks
 for rendered Kubernetes workloads. The
-[security launcher](../../../scripts/ci/security-and-policy.sh) runs them during CI;
+[security launcher](https://github.com/twhAuto/autonomous_battlefield/blob/main/scripts/ci/security-and-policy.sh) runs them during CI;
 [supply-chain assets](../supply-chain/README.md) own image-admission configuration.
 
 An exception is valid only when a reviewed Notion ticket records its owner, exact

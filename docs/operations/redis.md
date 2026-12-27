@@ -23,7 +23,7 @@ changes the successful HTTP result. Redis is not included in API readiness check
 ## Verify locally
 
 For processes running outside Kind, first start the cache profile described in
-[standalone development services](../developer/local-setup.md#standalone-development-services).
+[standalone development services](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/local-setup.md#standalone-development-services).
 The commands below inspect that standalone stack. For a cluster-backed API, use
 your configured in-cluster Redis client instead.
 
@@ -45,7 +45,7 @@ The backend suite tests cache hits without database reads, expiry, corrupt entri
 Redis read/write failures, and unchanged HTTP authentication. Simultaneous cold
 reads may query PostgreSQL more than once; request coalescing is not implemented.
 `battlefield_result_cache_operations_total` reports cache hits, misses, stores and
-errors when Redis is configured; see [application metrics](../architecture/observability.md#application-metrics).
+errors when Redis is configured; see [application metrics](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/observability.md#application-metrics).
 
 ## Kubernetes
 

@@ -1,0 +1,17 @@
+artifacts/
+# Private inputs and credentials belong outside the checkout. These catch a stray copy.
+.env
+.env.*
+!.env.example
+infra/deploy/supply-chain/cosign.key
+infra/deploy/base/infrastructure/*.env
+infra/deploy/environments/*.env
+infra/deploy/environments/*/kubeconfig
+infra/deploy/environments/*/*.env
+
+__pycache__/
+*.py[cod]
+.vscode/
+.idea/
+*.swp
+.DS_Store

@@ -1,12 +1,12 @@
 # Observability operations
 
 Use this guide to deploy and inspect metrics, traces and logs, and configure
-production monitoring trust. The [observability architecture](../architecture/observability.md)
+production monitoring trust. The [observability architecture](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/observability.md)
 owns signal paths, metric and log contracts, trace relationships and proposed SLOs.
 
 ## Run the local stack
 
-After [dev environment registration and secret preparation](../developer/local-setup.md#wsl-setup-and-normal-use),
+After [dev environment registration and secret preparation](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/local-setup.md#wsl-setup-and-normal-use),
 build and deploy the complete stack with:
 
 ```bash
@@ -41,7 +41,7 @@ For a compact timeline, select `@timestamp` and `msg`; expand rows for structure
 correlation fields. Use DEBUG only while diagnosing tick or health-request details,
 then restore INFO and restart the process. Paste a log's `trace_id` into the
 **Trace ID** box of the Battle Traces dashboard; sampling can leave a logged trace
-without stored span data. See [structured logs](../architecture/observability.md#structured-logs)
+without stored span data. See [structured logs](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/observability.md#structured-logs)
 for event semantics and excluded sensitive fields.
 
 Useful KQL filters include:
@@ -143,7 +143,7 @@ curl --fail http://localhost:8080/metrics
 ## Storage and access by environment
 
 Development Kind and production K3s run the same stack; the
-[architecture environments table](../architecture/observability.md#environments)
+[architecture environments table](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/observability.md#environments)
 summarizes the differences and the accepted access risk.
 
 - **Metrics, dashboards and traces:** the Prometheus TSDB, Grafana database and
@@ -359,7 +359,7 @@ Run these procedures on demand against a separately registered disposable dev Ki
 cluster. Production is forbidden for the failure drills. Record the date, exact
 revision, environment, load, recovery timings and artifact locations in the
 relevant Notion task or evidence page. Measurements from one host do not establish
-current production capacity. The [observability architecture](../architecture/observability.md#proposed-slis-and-slos)
+current production capacity. The [observability architecture](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/observability.md#proposed-slis-and-slos)
 defines the proposed objectives; inspect the metrics in this guide while testing.
 
 ```bash
