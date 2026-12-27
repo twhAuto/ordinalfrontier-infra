@@ -47,9 +47,10 @@ pipeline {
                         sh './scripts/test/test-infra.sh'
                     }
                 }
-                stage('Policy and secrets') {
+                stage('Policy, secrets and shared tools') {
                     steps {
                         sh 'python3 scripts/dev/shared-files.py check'
+                        sh 'python3 scripts/test/test-cross-review.py'
                         sh './scripts/ci/check-policy.sh'
                     }
                 }
