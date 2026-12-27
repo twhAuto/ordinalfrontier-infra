@@ -3,7 +3,7 @@
 This guide administers the registered CI server: its controller, jobs, agent,
 credentials and GitHub integration, and production delivery.
 Contributors who want to know what a PR build runs, or how to reproduce it
-locally, should read [continuous integration](../developer/ci.md).
+locally, should read [continuous integration](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/ci.md).
 
 Related guides own the surrounding procedures:
 
@@ -134,13 +134,13 @@ matching controller and agent state must be restored together.
 
 ### Requirements
 
-- Git, and a Go toolchain compatible with [`backend/go.mod`](../../backend/go.mod).
+- Git, and a Go toolchain compatible with [`backend/go.mod`](https://github.com/twhAuto/autonomous_battlefield/blob/main/backend/go.mod).
 - GCC and the C development toolchain required by `go test -race`.
 - Node.js 24 and npm, with Playwright's Linux browser libraries installed once by
   `npx playwright install-deps chromium`. CI does not attempt privileged package
   installation.
 - The `bubblewrap` package, which gives the
-  [browser tests](../developer/ci.md#browser-tests-and-reports) their own network.
+  [browser tests](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/ci.md#browser-tests-and-reports) their own network.
   They fail without it.
 - Python 3.12–3.14 for the deployment regression tests. The first run of each
   pinned runtime and Python minor version needs PyPI; it installs and caches
@@ -166,7 +166,7 @@ order, each occupying an executor while it waits. The stage's 30-minute limit st
 when the build gets the lock, so time in the queue does not count against it. The
 image build and image scan stages that follow run outside the lock, with 15 minutes
 each, and can overlap the next build's checks. Each build
-[records the host's load](../developer/ci.md#pull-request-verification) during the
+[records the host's load](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/ci.md#pull-request-verification) during the
 locked stage.
 
 `main` builds and deliveries do not take that lock, so each can overlap one PR

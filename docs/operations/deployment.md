@@ -8,7 +8,7 @@ delivery and production setup; the linked guides own the other procedures.
 | Task | Start here |
 | --- | --- |
 | Register a target and configure its private inputs | [Production setup](#production-setup) |
-| Deploy or troubleshoot development Kind | [Local Kubernetes deployment](../developer/local-kubernetes.md) |
+| Deploy or troubleshoot development Kind | [Local Kubernetes deployment](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/local-kubernetes.md) |
 | Prepare public production access | [Production access](access.md) |
 | Deliver to K3s or move production to a new cluster | [K3s delivery](k3s-delivery.md) |
 | Understand the pipeline, rollback and recovery records | [Jenkins production delivery](jenkins.md#production-delivery) |
@@ -16,7 +16,7 @@ delivery and production setup; the linked guides own the other procedures.
 | Assess the AWS reference | [Moving to AWS](#moving-the-deployment-to-aws) |
 
 PostgreSQL remains the durable queue in every environment; see the
-[system context](../architecture/system-architecture.md#2-system-context).
+[system context](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/system-architecture.md#2-system-context).
 Production migrations create, inspect and encrypt a database backup before applying SQL,
 production smoke checks authenticate with the
 [CI service identity](access.md#ci-service-identity), and rollback records include
@@ -29,7 +29,7 @@ on a new or rebuilt environment, complete the
 
 ## Production setup
 
-The [configuration model](../architecture/configuration.md) owns file layouts,
+The [configuration model](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/configuration.md) owns file layouts,
 credential precedence, environment identity and Secret boundaries.
 
 Production runs on K3s; configuration setup does not launch it publicly.
@@ -93,7 +93,7 @@ migration versions, and is not an application Secret or a credential to copy int
 Git.
 
 For managed-player configuration and Secret ownership, see
-[the configuration model](../architecture/configuration.md#optional-managed-players)
+[the configuration model](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/configuration.md#optional-managed-players)
 and [Player invitations](player-invitations.md).
 
 ## Gameplay rules cutover
@@ -124,7 +124,7 @@ precondition, not evidence that a maintenance window or production deployment ha
 been performed.
 
 Completed battle snapshots and event history stay readable. A
-[replay](../architecture/api.md#battle-replay) re-simulates the ticks between
+[replay](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/api.md#battle-replay) re-simulates the ticks between
 stored checkpoints with the deployed engine, so after a cutover those ticks of an
 earlier battle can differ from what was played, although every checkpoint tick stays
 exact. A battle whose final attempt stored no checkpoints has no replay.
@@ -179,7 +179,7 @@ AWS column below describes the intended mapping, not a verified deployment.
 | Non-secret settings | `ConfigMap` | The same `ConfigMap`, with an overlay if needed |
 
 Kustomize is included in `kubectl`. Infrastructure staging uses Python 3 with
-PyYAML to [resolve model profiles](../architecture/configuration.md#configuration-sources).
+PyYAML to [resolve model profiles](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/configuration.md#configuration-sources).
 Render each stage before applying it when reviewing a change. The infrastructure overlay requires staged private
 secret files and cannot render directly from a clean checkout. Use
 `./scripts/test/test-kind-deployment.sh` for disposable render fixtures; deployment
@@ -246,7 +246,7 @@ compatible features, and major for breaking releases.
 
 `DEPLOY_COMPONENTS` limits a deployment, and the image build and scan scripts
 consume the same value, ignoring non-image components. The
-[local walkthrough](../developer/local-kubernetes.md#deploy-a-revision) shows
+[local walkthrough](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/local-kubernetes.md#deploy-a-revision) shows
 examples.
 
 Supported components are `infrastructure`, `migration`, `backend`, `frontend`,
@@ -363,7 +363,7 @@ Unsigned Kind development through `IMAGE_SOURCE=local` is not promotion evidence
   complete. Liveness is process-only. Readiness checks PostgreSQL and becomes
   unavailable before graceful shutdown; engine readiness also checks its worker, and
   API readiness with Cloudflare Access also waits for its first
-  [signing keys](../architecture/system-architecture.md#access-identity-roles-and-owners).
+  [signing keys](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/system-architecture.md#access-identity-roles-and-owners).
 - The API and engine expose lifecycle endpoints before connecting and retry
   transient PostgreSQL startup failures. Invalid configuration still fails
   immediately.

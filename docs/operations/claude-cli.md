@@ -1,7 +1,7 @@
 # Claude subscription CLI
 
 The `claude-subscription-local` profile runs the `claude-cli` provider on the host.
-Battle setup offers the [shipped models](../architecture/ai-decisions.md#model-selection-and-latency)
+Battle setup offers the [shipped models](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/ai-decisions.md#model-selection-and-latency)
 that the caller's role can use.
 
 1. Install Claude Code 2.1.325 for local development using the [official installation instructions](https://code.claude.com/docs/en/setup)
@@ -37,7 +37,7 @@ execution rather than being bypassed. The worker requires a validated MCP
 submission, not merely a successful CLI exit or a textual plan.
 
 The catalog uses full model IDs to identify the version each selection runs.
-Claude Code's [aliases](../architecture/api.md#model-and-effort-selection)
+Claude Code's [aliases](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/api.md#model-and-effort-selection)
 can resolve to different versions across releases. Decision history shows the
 model reported in the CLI's JSON result. Follow
 [model selection rollout](cli-worker.md#model-selection-rollout) to change choices.

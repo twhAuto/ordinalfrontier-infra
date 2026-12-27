@@ -151,7 +151,7 @@ apply at once. Without managed Players, every role comes from configuration.
   `legacy-admin`, which only Admin can manage. Owners never come from client JSON.
 - Testers can inspect diagnostics; the role grants no host or deployment access.
 - Players receive gameplay-only responses; the
-  [API roles](../architecture/api.md#roles-and-ownership) list what they can read.
+  [API roles](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/api.md#roles-and-ownership) list what they can read.
 - [Guests](#guest-access), when a guest Access application is configured, receive
   the same responses and can change nothing.
 
@@ -261,7 +261,7 @@ PostgreSQL serializes admission across replicas:
 
 - Players and Testers have separate daily and unfinished battle allowances and
   share a global cap of unfinished battles; the
-  [admission limits](../architecture/api.md#admission-limits) list the defaults,
+  [admission limits](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/api.md#admission-limits) list the defaults,
   which operators change in `runtime_policy`. Admin battles bypass all three limits,
   so an Admin can exceed the global total, but they still count as unfinished when
   other identities' battles are admitted, so a busy Admin can delay Player and
@@ -269,7 +269,7 @@ PostgreSQL serializes admission across replicas:
 - A retry with the same battle ID, scenario snapshot, ticks and owner returns the
   existing battle; different inputs conflict.
 - A Player can own one faction at a time; Testers and Admins have no faction
-  limit. The [faction rules](../architecture/api.md#factions) cover Players who
+  limit. The [faction rules](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/api.md#factions) cover Players who
   own several. The limit is fixed in code, not in `runtime_policy`.
 - Background generation allows 10 jobs per identity per UTC day, including for
   Admin, with a cooldown, queue and execution timeouts, and idempotency keys.

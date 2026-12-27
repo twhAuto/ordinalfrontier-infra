@@ -73,12 +73,12 @@ unchanged grant or removal is harmless and does not generate duplicate
 membership/audit records.
 
 Managed Testers sign in with the same one-time code, without MFA, and receive the
-Tester [permissions](../architecture/api.md#roles-and-ownership) and
-[battle allowance](../architecture/api.md#admission-limits). Changing an active
+Tester [permissions](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/api.md#roles-and-ownership) and
+[battle allowance](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/api.md#admission-limits). Changing an active
 member's role in its row applies to the member's next API request without a
 Cloudflare update, because every managed member belongs to the same group. A
 removed member keeps its role, and **Grant access** on its row restores it, until
-the member [expires](../architecture/database.md#expiry) and leaves the list.
+the member [expires](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/database.md#expiry) and leaves the list.
 Granting that email afterwards is a new invitation, as a Player unless you choose
 Tester.
 
@@ -129,7 +129,7 @@ Managed configuration, including imported Player email syntax/length, is validat
 before opening the API database pool; invalid configuration fails startup with a
 setting-level error and does not log an address. Domains must use dotted DNS names,
 not address literals. Restarting recovers pending work and never repeats the initial import; removed-member
-records stay until they [expire](../architecture/database.md#expiry), and a restart
+records stay until they [expire](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/database.md#expiry), and a restart
 deletes only those already expired. A request timeout may have updated Cloudflare remotely;
 the next attempt repairs the complete list before activating pending members.
 

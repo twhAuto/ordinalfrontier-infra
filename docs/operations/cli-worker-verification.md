@@ -142,7 +142,7 @@ registering the file. Record its checksum for the CLI bootstrap guest inputs;
 Ansible installs it root-owned at `/usr/local/bin/battlefield-agent`, mode 0755.
 
 Install the Codex release pinned in
-[`infra/deploy/agent-vm/cli-releases.json`](../../infra/deploy/agent-vm/cli-releases.json).
+[`infra/deploy/agent-vm/cli-releases.json`](https://github.com/twhAuto/autonomous_battlefield/blob/main/infra/deploy/agent-vm/cli-releases.json).
 It records the version, which the Codex profiles' `supportedVersionPrefix` matches,
 and the SHA-256 that GitHub publishes for **both** Linux amd64 musl archives: `codex`
 and its `codex-code-mode-host` helper. A versioned URL alone is not checksum
@@ -351,7 +351,7 @@ and the generator replace ad hoc unit-file editing, not the verification gates.
 enabled CLI providers rather than per provider. The worker accepts 1–8 and an
 omitted value means one slot; the managed VM settings accept 1–4. The managed VM
 runs four, as does the VM template
-([`managed-settings.json`](../../infra/deploy/agent-vm/managed-settings.json) sets
+([`managed-settings.json`](https://github.com/twhAuto/autonomous_battlefield/blob/main/infra/deploy/agent-vm/managed-settings.json) sets
 `agentConcurrency: 4`). The database caps CLI executions across all workers,
 decisions and background jobs at `runtime_policy.cli_concurrency` (default 4).
 

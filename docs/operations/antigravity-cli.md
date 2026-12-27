@@ -7,7 +7,7 @@ ID stays `gemini-subscription-local` and its availability flag
 battle configurations keep working.
 
 Battle setup offers the Antigravity models in the
-[shipped catalog](../architecture/ai-decisions.md#model-selection-and-latency).
+[shipped catalog](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/ai-decisions.md#model-selection-and-latency).
 Each model ID ends in its reasoning level, so there is no separate effort selector;
 lower levels answer faster with lighter reasoning. Run `agy models` to check which
 IDs the signed-in account exposes before enabling a profile; listing a model does
@@ -41,7 +41,7 @@ CLI worker job [installs](cli-worker.md#cli-updates).
 
 ## Isolation and troubleshooting
 
-See [CLI runtime](../architecture/ai-decisions.md#cli-runtime) for isolation,
+See [CLI runtime](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/ai-decisions.md#cli-runtime) for isolation,
 context delivery, and submission enforcement.
 
 Before enabling the profile, the launcher runs a bounded account-usage probe under
