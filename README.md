@@ -38,9 +38,11 @@ export BATTLEFIELD_APPLICATION_DIR=/path/to/autonomous_battlefield
 ./scripts/ci/check-policy.sh     # secrets, risky settings, Kubernetes schemas and policy
 python3 scripts/dev/shared-files.py check   # copies from wh-dev-tools
 python3 scripts/test/test-cross-review.py
+python3 scripts/test/test-jenkins-jobs.py
 ```
 
-[`Jenkinsfile`](Jenkinsfile) runs the same checks for a pull request into `main`.
+[`Jenkinsfile`](Jenkinsfile) runs the same checks for a pull request into `main`. Other
+Jenkins jobs [compare production with this repository](docs/operations/production-checks.md).
 
 ## Contributing
 

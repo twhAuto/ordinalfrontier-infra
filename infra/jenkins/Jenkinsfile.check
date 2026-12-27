@@ -1,0 +1,86 @@
+// Compares production with this repository. "verify" checks that production works; "plan" shows
+// what this repository would change. No stage changes production: it is managed by the
+// battlefield-platform jobs, which read autonomous_battlefield.
+pipeline {
+    agent { label 'battlefield-production' }
+    options {
+        skipDefaultCheckout(true)
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        timestamps()
+        // Delivery and the battlefield-platform jobs hold the same resource, so nothing changes
+        // during a check. The time limit starts once the lock is held.
+        lock(resource: 'battlefield-production-platform')
+        timeout(time: 60, unit: 'MINUTES')
+    }
+    parameters {
+        choice(name: 'ACTION', choices: ['verify', 'plan'], description: 'Both only read. A plan that finds a difference makes the build unstable.')
+    }
+    stages {
+        stage('Trusted checkout') {
+            steps {
+                script {
+                    if (!(env.JOB_NAME ==~ 'ordinalfrontier-operations/(host|vm|k3s|cli|observability)') || env.CHANGE_ID) {
+                        error('Run this entry point only in the seeded ordinalfrontier-operations jobs.')
+                    }
+                    deleteDir()
+                    def source = checkout scm
+                    env.PLATFORM_REVISION = source.GIT_COMMIT
+                    env.PLATFORM_PRIVATE = "${pwd(tmp: true)}/check-${env.BUILD_NUMBER}"
+                    env.BATTLEFIELD_APPLICATION_DIR = "${env.PLATFORM_PRIVATE}/application"
+                    // Not a Jenkins checkout, which would report this build on the game's commit.
+                    sh '''umask 077; mkdir -p "$PLATFORM_PRIVATE" artifacts
+                        git clone --quiet --depth 1 --branch main https://github.com/twhAuto/autonomous_battlefield.git "$BATTLEFIELD_APPLICATION_DIR"
+                        echo "Files of the game: main at $(git -C "$BATTLEFIELD_APPLICATION_DIR" rev-parse HEAD)"'''
+                }
+            }
+        }
+        stage('Check') {
+            steps {
+                script {
+                    def inventory = file(credentialsId: 'host-inventory', variable: 'PLATFORM_INVENTORY')
+                    def inputs = file(credentialsId: 'host-inputs', variable: 'PLATFORM_VAULT')
+                    def vault = file(credentialsId: 'host-vault-password', variable: 'PLATFORM_VAULT_PASSWORD')
+                    def sudo = file(credentialsId: 'host-sudo-password', variable: 'PLATFORM_SUDO_PASSWORD')
+                    def application = file(credentialsId: 'battlefield-production-application-env', variable: 'BATTLEFIELD_APPLICATION_FILE')
+                    def cluster = file(credentialsId: 'battlefield-production-kubeconfig', variable: 'KUBECONFIG')
+                    def registry = usernamePassword(credentialsId: 'battlefield-ghcr', usernameVariable: 'GHCR_USER', passwordVariable: 'GHCR_TOKEN')
+                    def checks = [
+                        host: [[inventory, inputs, vault, sudo], './scripts/ci/run-platform.sh'],
+                        vm: [[inventory, vault, sudo], './scripts/ci/run-vm.sh'],
+                        k3s: [[inventory, vault, sudo, registry], './scripts/ci/run-k3s.sh'],
+                        cli: [[application, registry], './scripts/ci/with-ghcr-auth.sh ./scripts/ci/run-cli-worker.sh'],
+                        observability: [[cluster], 'python3 scripts/infra/observability.py "$PLATFORM_ACTION" --revision "$PLATFORM_REVISION" --receipt "$PLATFORM_PRIVATE/receipt.json" --report "artifacts/observability-$PLATFORM_ACTION.json"']
+                    ]
+                    def (credentials, command) = checks[env.JOB_BASE_NAME]
+                    def action = params.ACTION == 'plan' ? 'plan' : 'verify'
+                    withEnv(["PLATFORM_ACTION=${action}"]) {
+                        // Archive the report of a failed step too: it is the diagnosis.
+                        try {
+                            withCredentials(credentials) { sh command }
+                        } finally {
+                            archiveArtifacts artifacts: 'artifacts/*', allowEmptyArchive: true
+                        }
+                    }
+                    if (action == 'plan') {
+                        def found = sh(script: 'python3 scripts/ci/planned-changes.py "$JOB_BASE_NAME" artifacts/*-plan.json', returnStatus: true)
+                        if (found == 3) {
+                            unstable('Production differs from this repository; the changes are listed above.')
+                        } else if (found != 0) {
+                            error('Could not read the plan.')
+                        }
+                    }
+                }
+            }
+        }
+    }
+    post {
+        always {
+            script {
+                if (env.PLATFORM_PRIVATE) {
+                    dir(env.PLATFORM_PRIVATE) { deleteDir() }
+                }
+            }
+        }
+    }
+}
