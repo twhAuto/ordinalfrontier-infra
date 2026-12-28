@@ -107,24 +107,21 @@ python3 scripts/infra/rehearse-k3s-delivery.py \
   --image /private/pinned-ubuntu-24.04.img \
   --registry-config /private/ghcr-pull-config.json \
   --public-key /private/cosign.pub \
-  --backend "$VERIFIED_BACKEND_DIGEST" \
-  --frontend "$VERIFIED_FRONTEND_DIGEST" \
-  --revision "$VERIFIED_SOURCE_REVISION" \
-  --previous-backend "$PREVIOUS_VERIFIED_BACKEND_DIGEST" \
-  --previous-frontend "$PREVIOUS_VERIFIED_FRONTEND_DIGEST" \
-  --previous-revision "$PREVIOUS_VERIFIED_SOURCE_REVISION" \
+  --previous-release <repository>:<revision>@sha256:<digest> \
+  --release <repository>:<revision>@sha256:<digest> \
   --evidence-dir /private/new-delivery-rehearsal
 ```
 
-Use previously signed `repository@sha256:...` images. The harness clones the application
-and delivers each release with its own files. The private registry file uses Docker's
-`auths.ghcr.io.auth` format and read-only package access. The public verification key must
-be the trusted signing key. Both full source revisions must be in the history of the
-application's `main`, differ, and refer to different image pairs. The previous-release
-arguments must be supplied together and must not be empty. Omitting all three retains the
-older same-digest reapplication mode, which explicitly reports
-`distinct_release_rollback: false`.
-The evidence directory must be new and outside the checkout.
+Name each release by the reference that a [release pin](jenkins.md#release-pin) uses. The
+harness verifies both signed release files and reads the images, the commit that each image
+was built from and the newest migration from them. The releases must differ in revision and
+images, have the same newest migration, and be in the history of the application's `main`.
+The harness clones the application and delivers each release with its own files.
+
+The private registry file uses Docker's `auths.ghcr.io.auth` format and read-only package
+access. The public verification key must be the trusted signing key. The evidence directory
+must be new and outside the checkout.
+
 The harness holds the existing operator lock and invokes the actual platform
 roles, registration, signature/attestation checks, migration backup, migrations,
 application and monitoring rollout, a repeated monitoring rollout, configuration-only
@@ -133,11 +130,11 @@ exact pair. The repeated monitoring rollout must keep every running pod. The upg
 stopped as soon as one Deployment has an image of the second release, and must succeed when
 it is delivered again.
 Each deployment verifies its expected source-revision signature annotations.
-Choose releases with compatible migration state: the rehearsal fails before rollback
-if the live ledger changes. It does not run down migrations or infer compatibility. Synthetic application
-secrets and disabled managed Players prevent a second production application from being activated.
+The rehearsal fails before rollback if the live migration ledger changes, and it never runs
+down migrations. Synthetic application secrets and disabled managed Players prevent a second
+production application from being activated.
 
-`report.json` records source hashes, the images that the stopped upgrade left, and
+`report.json` records source hashes, both releases, the images that the stopped upgrade left, and
 checkpoints for the previous release, configuration-only delivery, the new release and
 restoration. Each checkpoint
 requires all five application Deployments to have the exact expected images and
@@ -158,9 +155,8 @@ before another rehearsal.
 
 This checks private application delivery. It does not run the complete Jenkins
 delivery job, authenticate through public Cloudflare Access, or retarget the real
-CLI VM. Distinct-release rollback is proven only when the three previous-release
-arguments are supplied and every corresponding checkpoint passes. The remaining
-acceptance checks must be recorded explicitly; a private pass cannot stand in for them.
+CLI VM. Rollback between the releases is proven only when every checkpoint passes. The
+remaining acceptance checks must be recorded explicitly; a private pass cannot stand in for them.
 
 ## Database-aware rollback
 
