@@ -20,9 +20,10 @@ copied from that repository, and its commit messages link to the pull requests t
 ## The game's files
 
 The game says what runs and what it needs. This repository says where and how it runs. The
-game's Kubernetes files, settings list, supported CLI versions, load test and security scan
-stay with the game, and the scripts here read them from a checkout of it.
-`BATTLEFIELD_APPLICATION_DIR` names that checkout. It needs a version that has the folder
+game's Kubernetes files, settings list with its rules, supported CLI versions and load
+scenario stay with the game, and the scripts here read them from a checkout of it. Except for
+those rules and the scenario, they run no code of the game. `BATTLEFIELD_APPLICATION_DIR`
+names the checkout. It needs a version that has the folder
 `infra/deploy/base/application-settings`; older ones cannot be deployed from here.
 
 ## Checks

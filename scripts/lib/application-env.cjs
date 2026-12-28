@@ -3,10 +3,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 // The checkout that holds the application's files, as in application-files.sh.
 const application = process.env.BATTLEFIELD_APPLICATION_DIR || path.resolve(__dirname, '../..');
-const {validateRules} = require(path.join(application, 'scripts/lib/application-rules.cjs'));
-// The application's own list of its settings; nothing here names one of them.
-const {settings, ignored} = require(path.join(application, 'backend/settings/environment.json'));
-const settingsByName = new Map(settings.map(setting => [setting.name, setting]));
+// The application's own list of its settings; nothing here names one of them. It is read on first
+// use, so that the commands for one environment's profile need no checkout of the application.
+const applicationSettings = () => require(path.join(application, 'backend/settings/environment.json'));
 const profileFields = 'BF_ENV BF_CONTEXT BF_CLUSTER BF_UID BF_DOCKER_HOST BF_URL BF_KUBECONFIG BF_DISPOSABLE BF_TUNNEL_ID BF_TUNNEL_CREDENTIALS_FILE BF_TUNNEL_IMAGE BF_KUBELET_CA_FILE BF_DRIVER BF_BACKUP_RECIPIENT'.split(' ');
 
 function read(file) {
@@ -23,9 +22,11 @@ function read(file) {
 
 // The Secret group of a setting; undefined for a name that is accepted and dropped.
 function group(key) {
+  const {settings, ignored} = applicationSettings();
   if (ignored.includes(key)) return undefined;
-  if (!settingsByName.has(key)) throw new Error(`Unknown application setting: ${key}`);
-  return settingsByName.get(key).group;
+  const setting = settings.find(({name}) => name === key);
+  if (!setting) throw new Error(`Unknown application setting: ${key}`);
+  return setting.group;
 }
 
 function validateDatabaseURL(key, value) {
@@ -47,8 +48,8 @@ function validateSetting(setting, values) {
 function validate(values, environment) {
   if (!['dev','production'].includes(environment)) throw new Error('Environment must be dev or production.');
   for (const key of values.keys()) group(key);
-  for (const setting of settings) validateSetting(setting, values);
-  validateRules(values, environment);
+  for (const setting of applicationSettings().settings) validateSetting(setting, values);
+  require(path.join(application, 'scripts/lib/application-rules.cjs')).validateRules(values, environment);
 }
 
 function profile(file) {
@@ -105,7 +106,7 @@ function main([command, source, target, ...inputs]) {
     write(source, values);
   } else if (command === 'extract') {
     if (source === target) throw new Error('Extraction must not overwrite its source.');
-    const selected = settings.filter(setting => setting.group === inputs[0]);
+    const selected = applicationSettings().settings.filter(setting => setting.group === inputs[0]);
     if (!selected.length) throw new Error('Unknown Secret group.');
     const values = new Map(selected.filter(setting => 'default' in setting).map(setting => [setting.name, setting.default]));
     for (const [key,value] of read(source)) if (group(key) === inputs[0]) values.set(key,value);

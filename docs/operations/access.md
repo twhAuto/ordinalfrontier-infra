@@ -289,7 +289,8 @@ Workers use the database lease deadline rather than the time a claim arrives, so
 keep host and VM clocks synchronized.
 
 Set `BATTLEFIELD_POSTGRES_POD=battlefield-postgres-0` and `DEPLOY_ENV` to `dev` or
-`production`, and run the commands below. With `DEPLOY_ENV` set, the script uses
+`production`, and run the commands below in a checkout of this repository; they need no file
+of the game. With `DEPLOY_ENV` set, the script uses
 that environment's registered kubeconfig and context and refuses a cluster whose
 identity does not match ([production setup](deployment.md#production-setup)). Like rollback, it skips
 the platform-readiness checks, so `stop` still works while an unrelated controller

@@ -98,6 +98,10 @@ request can edit the `Jenkinsfile` it runs and must not reach the folder's crede
 builds only branches of this repository, never forks. The builds still
 [share one server with production](#shared-ci-and-production-agent).
 
+A file that both repositories hold belongs to this one. The build therefore deletes such files
+from its checkout of the game before it runs the checks, so a script here that still reads the
+game's copy fails.
+
 To create the job, or to update it after a change to its definition, give the Jenkins GitHub
 App access to this repository, put an API token of a Jenkins administrator in a private file,
 and open a tunnel to Jenkins in one terminal:
@@ -357,9 +361,9 @@ The `main` build runs:
 `battlefield-platform/delivery` runs:
 
 1. The [checks of the pinned release](#release-pin), then a checkout of the application
-   at its revision. The [game's files](../../README.md#the-games-files), its load test and
-   its security scan come from that revision; every other script and manifest comes from
-   `main` of this repository. The build's description names both revisions.
+   at its revision. The [game's files](../../README.md#the-games-files) come from that
+   revision; every script and other manifest comes from `main` of this repository. The
+   build's description names both revisions.
 2. Production rollout of every component except monitoring with the dedicated
    kubeconfig, recorded previous backend and frontend digests, migration gating, and
    Kyverno admission verification.
@@ -496,19 +500,19 @@ compatible with the previous application revision.
 
 ### Production k6 and ZAP
 
-Every delivery runs a short k6 load. For a longer one, start `battlefield-platform/load`
-and set its virtual users and duration. It waits for a running delivery or platform job
-to finish, and they wait for it.
+Every delivery runs a short k6 load with `scripts/ops/load-test.sh`. For a longer one, start
+`battlefield-platform/load` and set its virtual users and duration. It waits for a running
+delivery or platform job to finish, and they wait for it.
 
-Production k6 reads the authentication mode and the enrolled CI client ID from the
+The load test reads the authentication mode and the enrolled CI client ID from the
 deployed `battlefield-auth` Secret. It validates the service-token JSON and mounts
-it read-only, so secret values never appear as Docker arguments. It unsets
-admin-password inputs and refuses redirects; username/password and cookie login
-are dev-only.
+it read-only, so secret values never appear as Docker arguments. The scenario comes from the
+game and refuses redirects; the container sees no other folder of the game.
 
-Production ZAP scans passively. Jenkins captures authenticated GET responses for
+`scripts/ops/security-scan.sh` scans passively. It captures authenticated GET responses for
 `/v1/auth/session`, `/v1/scenarios` and `/livez`, verifies the CI identity and the
 catalog response, and strips credential and cookie headers before exporting a HAR.
+`scripts/lib/application-files.sh` names the scenario and the reads that belong to the game.
 The scanner receives no credentials, runs with `--network none` and imports the
 recorded responses without resending them. It fails on high-risk findings and
 writes `artifacts/security/zap/coverage.json` to record this limited coverage. It
@@ -583,7 +587,7 @@ connectivity to them and rerun.
 
 ### k6 HTTPS trust
 
-The k6 launcher mounts the agent's `/etc/ssl/certs/ca-certificates.crt` read-only
+`scripts/ops/load-test.sh` mounts the agent's `/etc/ssl/certs/ca-certificates.crt` read-only
 and points `SSL_CERT_FILE` at it, so k6 trusts the agent's installed private CAs
 while keeping TLS verification. `K6_CA_BUNDLE` selects another readable, nonempty
 PEM bundle; a missing or empty bundle fails before k6 starts. Browser trust

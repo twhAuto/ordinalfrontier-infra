@@ -27,6 +27,9 @@ pipeline {
                 dir(env.BATTLEFIELD_APPLICATION_DIR) {
                     git url: 'https://github.com/twhAuto/autonomous_battlefield.git', branch: 'dev', changelog: false, poll: false
                 }
+                // A file that both repositories hold belongs to this one. Without the game's copy, a check
+                // fails if a script here still depends on it.
+                sh 'git ls-files -z | (cd "${BATTLEFIELD_APPLICATION_DIR}" && xargs -0 rm -f --)'
             }
         }
 

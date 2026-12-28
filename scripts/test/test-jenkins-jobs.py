@@ -68,6 +68,10 @@ class PipelineTests(unittest.TestCase):
         for name, text in pipelines.items():
             self.assertRegex(text, r"if \(env\.JOB_NAME != 'battlefield-platform/[a-z0-9]+' \|\| env\.CHANGE_ID\)", name)
 
+    def test_no_job_runs_a_file_of_the_application(self):
+        for path in (ROOT / 'infra/jenkins').glob('Jenkinsfile.*'):
+            self.assertNotRegex(path.read_text(), r'BATTLEFIELD_APPLICATION_DIR\}?/', path.name)
+
     def test_jobs_that_need_the_application_check_it_out_before_they_read_credentials(self):
         for name, state in {'cli': 'pinned', 'load': 'pinned', 'observability': 'pinned', 'delivery': 'main'}.items():
             text = (ROOT / 'infra/jenkins' / ('Jenkinsfile.' + name)).read_text()
