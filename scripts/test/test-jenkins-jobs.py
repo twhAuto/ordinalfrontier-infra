@@ -110,6 +110,27 @@ class PipelineTests(unittest.TestCase):
             self.assertRegex(text, r"if \(env\.JOB_NAME != 'battlefield-platform/[a-z0-9]+' \|\| env\.CHANGE_ID\)", name)
 
 
+    def test_jobs_that_need_the_application_check_it_out_before_they_read_credentials(self):
+        for name, state in {'cli': 'pinned', 'load': 'pinned', 'observability': 'pinned', 'delivery': 'main'}.items():
+            text = (ROOT / 'infra/jenkins' / ('Jenkinsfile.' + name)).read_text()
+            order = [text.index(part) for part in (
+                'env.CHANGE_ID', 'deleteDir()', 'env.BATTLEFIELD_APPLICATION_DIR = ',
+                './scripts/ci/checkout-application.sh ' + state)]
+            with self.subTest(pipeline=name):
+                self.assertEqual(order, sorted(order))
+                self.assertEqual(text.count('checkout-application.sh'), 1)
+                stages = text[text.index('stages {'):]
+                self.assertNotRegex(stages[:stages.index('checkout-application.sh')], r'credentialsId:|credentials\(')
+
+    def test_delivery_checks_the_pin_before_it_selects_the_release_and_keeps_its_own_scripts(self):
+        text = (ROOT / 'infra/jenkins/Jenkinsfile.delivery').read_text()
+        order = [text.index(part) for part in (
+            'rm -rf "$CI_WORK_ROOT"', 'checkout-application.sh main', 'check-release',
+            'git -C "$BATTLEFIELD_APPLICATION_DIR" checkout --quiet --detach "$RELEASE_REVISION"', 'scripts/cd/deploy.sh')]
+        self.assertEqual(order, sorted(order))
+        self.assertNotIn('sh \'git checkout', text)
+
+
 class PlannedChangesTests(unittest.TestCase):
     def read(self, component, report):
         with tempfile.TemporaryDirectory() as directory:

@@ -32,7 +32,7 @@ SETTINGS = {'load': {'LOAD_VUS': '20', 'LOAD_DURATION': '10m'}}
 # GitHub cannot reach Jenkins, so the delivery job looks for a changed release pin itself.
 POLL = {'delivery': 'H/2 * * * *'}
 FOLDER = 'battlefield-platform'
-REPOSITORY = 'https://github.com/twhAuto/autonomous_battlefield.git'
+REPOSITORY = 'https://github.com/twhAuto/ordinalfrontier-infra.git'
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):

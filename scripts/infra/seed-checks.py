@@ -16,9 +16,8 @@ spec = importlib.util.spec_from_file_location('seed_platform', ROOT / 'scripts/i
 seed = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(seed)
 
-# This copy of the seeder writes the same kind of jobs for another folder and repository.
+# This copy of the seeder writes the same kind of jobs for another folder.
 seed.FOLDER = 'ordinalfrontier-operations'
-seed.REPOSITORY = 'https://github.com/twhAuto/ordinalfrontier-infra.git'
 seed.COMPONENTS = dict.fromkeys(('host', 'vm', 'k3s', 'cli', 'observability'), 'infra/jenkins/Jenkinsfile.check')
 seed.ACTIONS = dict.fromkeys(seed.COMPONENTS, ('verify', 'plan'))
 

@@ -330,8 +330,10 @@ The `main` build runs:
 
 `battlefield-platform/delivery` runs:
 
-1. The [checks of the pinned release](#release-pin), then a checkout of its revision.
-   The scripts and manifests of every later step come from that revision.
+1. The [checks of the pinned release](#release-pin), then a checkout of the application
+   at its revision. The [game's files](../../README.md#the-games-files), its load test and
+   its security scan come from that revision; every other script and manifest comes from
+   `main` of this repository. The build's description names both revisions.
 2. Production rollout of every component except monitoring with the dedicated
    kubeconfig, recorded previous backend and frontend digests, migration gating, and
    Kyverno admission verification.
@@ -343,9 +345,9 @@ The `main` build runs:
    worker marks the build unstable, never failed, and never triggers rollback;
    repair it with [`battlefield-platform/cli`](cli-worker.md). A worker older than
    the release, or Codex other than the pinned release, is only a notice.
-6. A read-only [monitoring check](observability.md#change-production-monitoring) with the
-   scripts and manifests of `main`, whichever release is pinned. Broken monitoring also
-   only marks the build unstable; repair it with `battlefield-platform/observability`.
+6. A read-only [monitoring check](observability.md#change-production-monitoring). Broken
+   monitoring also only marks the build unstable; repair it with
+   `battlefield-platform/observability`.
 
 Every rollout applies the production `.env` and restarts the application pods, even
 when no image changed. To apply a settings change, start the delivery job by hand; it
@@ -419,24 +421,28 @@ fails, run the `main` pipeline with `REBUILD_IMAGES` to build both again.
 
 ### Release pin
 
-The `release` branch holds one file, also called `release`, with the full reference of one
-signed [release file](supply-chain-runbook.md#artifact-identity-and-retention). GitHub
-cannot reach Jenkins, so `battlefield-platform/delivery` looks for a changed pin itself
-and deploys the release it names. It refuses a release, before production changes, when:
+The `release` branch of this repository holds one file, also called `release`, with the
+full reference of one signed
+[release file](supply-chain-runbook.md#artifact-identity-and-retention). GitHub cannot
+reach Jenkins, so `battlefield-platform/delivery` looks for a changed pin itself and
+deploys the release it names. It refuses a release, before production changes, when:
 
 - its signature does not verify, or its content does not match the pin;
-- its revision is not in the history of `main`;
+- its revision is not in the history of the application's `main`;
 - the production database has a newer migration than the release knows.
 
 To deploy another release, take its reference from `artifacts/release/reference.txt` of
 its `main` build, open the pull request with your own GitHub login, and merge it:
 
 ```bash
+export BATTLEFIELD_APPLICATION_DIR=/path/to/autonomous_battlefield
 ./scripts/cd/pin-release.sh <repository>:<revision>@sha256:<digest>
 ```
 
-The pull request changes only the pin and lists the merges between the two releases.
-The reference of an earlier build goes back to that release.
+The pull request changes only the pin and lists the application's merges between the two
+releases. The reference of an earlier build goes back to that release. A merge into `main`
+of this repository starts no delivery: a changed script or manifest reaches production with
+the next one.
 
 A delivery that fails is not repeated until the pin changes or you start the job by
 hand. Until one delivery has reached production, start every one by hand: the job refuses to

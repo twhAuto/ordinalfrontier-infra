@@ -390,6 +390,12 @@ class VMTests(unittest.TestCase):
         self.assertEqual(job.findtext('definition/scm/branches/hudson.plugins.git.BranchSpec/name'), '*/main')
         self.assertEqual(job.find('properties').findall('hudson.model.ParametersDefinitionProperty'), [])
 
+    def test_platform_jobs_read_the_infrastructure_repository(self):
+        for name in seed.COMPONENTS:
+            job = ET.fromstring(seed.job_xml(name))
+            self.assertEqual(job.findtext('.//hudson.plugins.git.UserRemoteConfig/url'),
+                             'https://github.com/twhAuto/ordinalfrontier-infra.git', name)
+
     def test_platform_jobs_leave_the_github_check_of_main_alone(self):
         for name in seed.COMPONENTS:
             job = ET.fromstring(seed.job_xml(name))

@@ -183,7 +183,8 @@ from untrusted networks.
 Production monitoring has its own reviewed job, `battlefield-platform/observability`.
 [Application delivery](jenkins.md#production-delivery) never changes monitoring; it ends
 with the same check as the job's `verify`. The job applies the monitoring manifests of
-`main`, the application's alerts and dashboards among them. The gateway routes and
+`main`, with the alerts and dashboards of the application's
+[pinned release](jenkins.md#release-pin). The gateway routes and
 network rules belong to application delivery, so on a new cluster deliver the
 application first.
 
@@ -203,7 +204,7 @@ A completed apply records its revision and a checksum of the manifests in the
 
 | `verify` finds | Result | Next step |
 | --- | --- | --- |
-| No record, or a record of other manifests than those of `main` | Notice: an apply is waiting | Run **apply** when it suits you |
+| No record, or a record of other manifests than those of `main` and the pinned release | Notice: an apply is waiting | Run **apply** when it suits you |
 | A program that is not ready, or a failed check | Problem | Read the check's output, correct the cause in `main` or the cluster, then run **apply** |
 | The recorded manifests, but a cluster that differs from them | Problem: somebody changed it outside the job | Run **apply** to restore the manifests |
 

@@ -25,7 +25,8 @@ pipeline {
                     def source = checkout scm
                     env.PLATFORM_REVISION = source.GIT_COMMIT
                     env.PLATFORM_PRIVATE = "${pwd(tmp: true)}/platform-${env.BUILD_NUMBER}"
-                    sh 'umask 077; mkdir -p "$PLATFORM_PRIVATE" artifacts'
+                    env.BATTLEFIELD_APPLICATION_DIR = "${env.PLATFORM_PRIVATE}/application"
+                    sh 'umask 077; mkdir -p "$PLATFORM_PRIVATE" artifacts; ./scripts/ci/checkout-application.sh pinned'
                 }
             }
         }
