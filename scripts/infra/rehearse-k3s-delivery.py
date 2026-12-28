@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install an owned disposable platform and exercise real private application delivery.
 
-Inputs are verified GHCR digests and a read-only registry credential. Public Access
+Inputs are two signed releases and a read-only registry credential. Public Access
 cutover and the existing CLI VM are deliberately outside this private rehearsal.
 """
 import argparse
@@ -9,7 +9,6 @@ import base64
 import importlib.util
 import json
 import os
-import re
 from pathlib import Path
 import shutil
 import socket
@@ -36,26 +35,23 @@ def load(name, path):
 platform = load('platform_rehearsal', 'scripts/infra/rehearse-k3s.py')
 base, k3s = platform.base, platform.k3s
 recovery = load('delivery_recovery', 'scripts/lib/production_recovery.py')
+release_check = load('release_check', 'scripts/cd/check-release.py')
 APPLICATION = (*recovery.BACKENDS, 'battlefield-frontend')
 
 
-def releases(args):
-    """Validate all release identifiers before creating any guest or credential files."""
-    current = {name: getattr(args, name) for name in ('backend', 'frontend', 'revision')}
-    previous = {name: getattr(args, 'previous_' + name) for name in current}
-    supplied = any(value is not None for value in previous.values())
-    if supplied and not all(previous.values()):
-        raise ValueError('Supply all three previous-release arguments together')
-    for release in (current, previous) if all(previous.values()) else (current,):
-        if not re.fullmatch(r'[a-f0-9]{40}', release['revision']):
-            raise ValueError('Release revisions must be full lowercase Git SHAs')
-        if not all(recovery.DIGEST.fullmatch(release[name]) for name in ('backend', 'frontend')):
-            raise ValueError('Release images must be immutable digest references')
-    if all(previous.values()):
-        if previous['revision'] == current['revision'] or all(previous[n] == current[n] for n in ('backend', 'frontend')):
-            raise ValueError('Distinct-release recovery needs different revisions and image pairs')
-    else:
-        previous = current.copy()
+def releases(previous, current, public_key):
+    """Read both signed release files before creating any guest. An image may be older than its release."""
+    result = []
+    for reference in (previous, current):
+        release = release_check.pinned_release(reference, public_key)
+        result.append({'revision': release['revision'], 'migration': release['latestMigration'],
+                       **{name: image['reference'] for name, image in release['images'].items()},
+                       **{name + '_revision': image['revision'] for name, image in release['images'].items()}})
+    previous, current = result
+    if previous['revision'] == current['revision'] or all(previous[name] == current[name] for name in ('backend', 'frontend')):
+        raise ValueError('The rehearsal needs two releases with different revisions and images')
+    if previous['migration'] != current['migration']:
+        raise ValueError('The rehearsal goes back to the previous release, so both need the same newest migration')
     return previous, current
 
 
@@ -181,9 +177,9 @@ def exercise_delivery(command, select, inspect, probe, previous, current, report
 
     def deploy(release, components, **options):
         select(release['revision'])
-        command('scripts/ci/with-ghcr-auth.sh', str(ROOT/'scripts/cd/deploy.sh'), release['revision'],
-                DEPLOY_COMPONENTS=components, BACKEND_IMAGE_REF=release['backend'], FRONTEND_IMAGE_REF=release['frontend'],
-                BACKEND_IMAGE_REVISION=release['revision'], FRONTEND_IMAGE_REVISION=release['revision'], **options)
+        settings = dict(DEPLOY_COMPONENTS=components, BACKEND_IMAGE_REF=release['backend'], FRONTEND_IMAGE_REF=release['frontend'],
+                        BACKEND_IMAGE_REVISION=release['backend_revision'], FRONTEND_IMAGE_REVISION=release['frontend_revision'])
+        command('scripts/ci/with-ghcr-auth.sh', str(ROOT/'scripts/cd/deploy.sh'), release['revision'], **settings | options)
 
     print('Deploying and checking the previous verified release', flush=True)
     deploy(previous, 'all')
@@ -201,29 +197,24 @@ def exercise_delivery(command, select, inspect, probe, previous, current, report
         raise ValueError('A repeated monitoring rollout replaced a running pod')
     report['monitoring_pods_kept'] = sorted(before)
     print('Checking configuration-only delivery preserves both images', flush=True)
-    command('scripts/ci/with-ghcr-auth.sh', str(ROOT/'scripts/cd/deploy.sh'), previous['revision'],
-            DEPLOY_COMPONENTS='application', BACKEND_IMAGE_REF='', FRONTEND_IMAGE_REF='',
-            BACKEND_IMAGE_REVISION=previous['revision'], FRONTEND_IMAGE_REVISION=previous['revision'])
+    deploy(previous, 'application', BACKEND_IMAGE_REF='', FRONTEND_IMAGE_REF='')
     check('configuration_only', previous)
-    distinct = previous != current
-    if distinct:
-        print('Interrupting the second release while it replaces the application', flush=True)
-        new = {current['backend'], current['frontend']} - {previous['backend'], previous['frontend']}
-        # The settings of a production delivery, which may restore the previous images when it stops.
-        deploy(current, 'backend,frontend', ROLLBACK_ON_FAILURE='1', BATTLEFIELD_ACCESS_COMPATIBLE_BACKEND_DIGEST=previous['backend'],
-               interrupt=lambda: not new.isdisjoint(application_images(inspect('deployments')).values()))
-        # Either release, or a mix, may be left. The next delivery has to finish the job.
-        report['interrupted_release_left'] = application_images(inspect('deployments'))
-        print('Upgrading to the second verified release', flush=True)
-        deploy(current, 'backend,frontend')
-        check('current', current)
+    print('Interrupting the second release while it replaces the application', flush=True)
+    new = {current['backend'], current['frontend']} - {previous['backend'], previous['frontend']}
+    # The settings of a production delivery, which may restore the previous images when it stops.
+    deploy(current, 'backend,frontend', ROLLBACK_ON_FAILURE='1', BATTLEFIELD_ACCESS_COMPATIBLE_BACKEND_DIGEST=previous['backend'],
+           interrupt=lambda: not new.isdisjoint(application_images(inspect('deployments')).values()))
+    # Either release, or a mix, may be left. The next delivery has to finish the job.
+    report['interrupted_release_left'] = application_images(inspect('deployments'))
+    print('Upgrading to the second verified release', flush=True)
+    deploy(current, 'backend,frontend')
+    check('current', current)
     print('Restoring the previous verified image pair', flush=True)
     command('scripts/cd/rollback.sh', previous['backend'], previous['frontend'],
             BATTLEFIELD_ACCESS_COMPATIBLE_BACKEND_DIGEST=previous['backend'])
     check('restored', previous)
     report.update(retained_claims=len(report['checkpoints']['restored']['claims']), private_readiness=True,
-                  authenticated_public_smoke=False, cli_vm_bridge=False, database_bound_rollback=True,
-                  distinct_release_rollback=distinct)
+                  authenticated_public_smoke=False, cli_vm_bridge=False, database_bound_rollback=True)
 
 
 def private_probe(environment, work, service, port, path, expected):
@@ -264,18 +255,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('image', 'registry-config', 'public-key', 'evidence-dir'):
         parser.add_argument('--' + name, type=Path, required=True)
-    for name in ('backend', 'frontend', 'revision'):
-        parser.add_argument('--' + name, required=True)
-    for name in ('backend', 'frontend', 'revision'):
-        parser.add_argument('--previous-' + name)
+    for name in ('release', 'previous-release'):
+        parser.add_argument('--' + name, required=True, metavar='REPOSITORY:REVISION@DIGEST')
     args = parser.parse_args()
-    previous, current = releases(args)
     os.umask(0o077)
     if args.evidence_dir.resolve().is_relative_to(ROOT):
         raise ValueError('Evidence must be outside the checkout')
     auth = json.loads(k3s.bootstrap.private_file(args.registry_config).read_text())['auths']['ghcr.io']['auth']
     username, password = base64.b64decode(auth, validate=True).decode().split(':', 1)
-    credentials = k3s.config.registry({'username': username, 'password': password, 'probe_image': args.backend})
     pins = json.loads((ROOT / 'infra/ansible/rehearsal-image.json').read_text())['24.04']
     base.checked_image(args.image, pins['sha256'])
     available = int(dict(line.split(':', 1) for line in Path('/proc/meminfo').read_text().splitlines())['MemAvailable'].split()[0])
@@ -298,6 +285,13 @@ def main():
                                  for p in (ROOT/directory).rglob('*') if p.is_file() and '__pycache__' not in p.parts}}
     with tempfile.TemporaryDirectory(prefix='bf-delivery-rehearsal-') as temporary:
         work = Path(temporary)
+        for name in ('tmp', 'registry'):
+            (work/name).mkdir()
+        (work/'registry/config.json').write_text(json.dumps({'auths': {'ghcr.io': {'auth': auth}}}))
+        os.environ['DOCKER_CONFIG'] = str(work/'registry')
+        previous, current = releases(args.previous_release, args.release, args.public_key)
+        report['releases'] = {'previous': previous, 'current': current}
+        credentials = k3s.config.registry({'username': username, 'password': password, 'probe_image': current['backend']})
         application = work/'application'
         def select(revision):
             base.run('git', '-C', str(application), 'checkout', '--quiet', '--detach', revision)
@@ -333,10 +327,11 @@ def main():
                 env={k:v for k,v in os.environ.items() if not k.startswith(('BF_','BATTLEFIELD_','DEPLOY_','KUBERNETES_','KIND_','DOCKER_','BACKEND_','FRONTEND_','SMOKE_'))
                      and k not in ('KUBECONFIG','CLUSTER_DRIVER','TARGET_URL','ZAP_TARGET_URL','IMAGE_SOURCE','ENFORCE_SUPPLY_CHAIN_POLICY','LANGFUSE_ENABLED')}
                 env.update(DEPLOY_ENV='production',BATTLEFIELD_ENV_FILE=str(registration/'deployment.env'),BATTLEFIELD_CONFIG_DIR=str(registration),
-                    BATTLEFIELD_APPLICATION_DIR=str(application),
+                    # A command that is killed cannot remove its own temporary login.
+                    BATTLEFIELD_APPLICATION_DIR=str(application),TMPDIR=str(work/'tmp'),
                     KUBECONFIG=str(work/'source-kubeconfig'),KUBELET_CA_FILE=str(work/'ca.crt'),TARGET_URL='https://fixture.example.com',
                     GHCR_USER=username,GHCR_TOKEN=password,COSIGN_PUBLIC_KEY_FILE=str(args.public_key.resolve()),
-                    BACKEND_IMAGE_REF=args.backend,FRONTEND_IMAGE_REF=args.frontend,LANGFUSE_ENABLED='0',
+                    LANGFUSE_ENABLED='0',
                     BATTLEFIELD_BACKUP_DIR=str(work/'backups'),VERIFY_ARTIFACT_DIR=str(work/'verification'))
                 env[k3s.lock.ENV]=str(fd)
                 def command(name,*arguments,interrupt=None,**changes):

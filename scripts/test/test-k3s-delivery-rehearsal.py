@@ -16,9 +16,11 @@ spec = importlib.util.spec_from_file_location('delivery_rehearsal', ROOT/'script
 rehearsal = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(rehearsal)
 OLD = {'backend': 'ghcr.io/test/backend@sha256:'+'a'*64,
-       'frontend': 'ghcr.io/test/frontend@sha256:'+'b'*64, 'revision': 'c'*40}
+       'frontend': 'ghcr.io/test/frontend@sha256:'+'b'*64, 'revision': 'c'*40,
+       'backend_revision': 'c'*40, 'frontend_revision': '1'*40, 'migration': 2}
 NEW = {'backend': 'ghcr.io/test/backend@sha256:'+'d'*64,
-       'frontend': 'ghcr.io/test/frontend@sha256:'+'e'*64, 'revision': 'f'*40}
+       'frontend': 'ghcr.io/test/frontend@sha256:'+'e'*64, 'revision': 'f'*40,
+       'backend_revision': 'f'*40, 'frontend_revision': '2'*40, 'migration': 2}
 
 
 PODS = {'items': [{'metadata': {'name': name, 'namespace': 'battlefield', 'uid': 'uid-'+name}, 'status': {'phase': 'Running'}}
@@ -51,23 +53,27 @@ class Cluster:
 
 
 class RehearsalTests(unittest.TestCase):
-    def arguments(self, previous=None, **changes):
-        values = NEW | {'previous_'+k: (previous or {}).get(k) for k in OLD}
-        return SimpleNamespace(**(values | changes))
+    def read(self, previous, current):
+        """What the rehearsal makes of two signed release files."""
+        files = {'old': previous, 'new': current}
+        def signed(reference, key):
+            self.assertEqual(key, 'cosign.pub')
+            release = files[reference]
+            return {'revision': release['revision'], 'latestMigration': release['migration'], 'images': {
+                name: {'reference': release[name], 'revision': release[name + '_revision']} for name in ('backend', 'frontend')}}
+        with patch.object(rehearsal.release_check, 'pinned_release', side_effect=signed):
+            return rehearsal.releases('old', 'new', 'cosign.pub')
 
-    def test_release_arguments_reject_partial_mutable_or_same_release_pairs(self):
-        self.assertEqual(rehearsal.releases(self.arguments()), (NEW, NEW))
-        self.assertEqual(rehearsal.releases(self.arguments(OLD)), (OLD, NEW))
-        for changes in ({'previous_backend': '', 'previous_frontend': '', 'previous_revision': ''},
-                        {'previous_backend': '', 'previous_frontend': None, 'previous_revision': None},
-                        {'previous_backend': None}, {'backend': 'ghcr.io/test/backend:latest'},
-                        {'revision': 'HEAD'}, {'previous_revision': NEW['revision']},
-                        {'previous_backend': NEW['backend'], 'previous_frontend': NEW['frontend']}):
-            with self.subTest(changes=changes), self.assertRaises(ValueError):
-                rehearsal.releases(self.arguments(OLD, **changes))
-        # A frontend-only release is a valid distinct pair.
-        previous = OLD | {'backend': NEW['backend']}
-        self.assertEqual(rehearsal.releases(self.arguments(previous)), (previous, NEW))
+    def test_releases_come_from_their_signed_files_and_must_allow_going_back(self):
+        self.assertEqual(self.read(OLD, NEW), (OLD, NEW))
+        # A release may repeat one image of the release before it.
+        repeated = NEW | {name: OLD[name] for name in ('frontend', 'frontend_revision')}
+        self.assertEqual(self.read(OLD, repeated), (OLD, repeated))
+        for change, reason in (({'revision': OLD['revision']}, 'different revisions'),
+                               ({'backend': OLD['backend'], 'frontend': OLD['frontend']}, 'different revisions'),
+                               ({'migration': 3}, 'same newest migration')):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, reason):
+                self.read(OLD, NEW | change)
 
     def test_evidence_rejects_wrong_images_and_unfinished_rollouts(self):
         for change in ('wrong image', 'stale generation', 'old replicas', 'unready', 'unavailable', 'scaled down'):
@@ -156,7 +162,7 @@ class RehearsalTests(unittest.TestCase):
 
     def test_two_release_run_proves_upgrade_and_restoration_without_replacing_record(self):
         report, command, probe = self.execute([state(OLD), state(OLD), state(NEW), state(OLD)])
-        self.assertTrue(report['distinct_release_rollback'])
+        self.assertTrue(report['database_bound_rollback'])
         self.assertFalse(report['passed'])  # Guest cleanup must succeed before overall acceptance.
         self.assertFalse(report['authenticated_public_smoke'])
         self.assertEqual(report['checkpoints']['current']['images']['battlefield-api'], NEW['backend'])
@@ -166,12 +172,15 @@ class RehearsalTests(unittest.TestCase):
         self.assertEqual(len(records), 1)
         self.assertEqual(records[0].args[-1], OLD['revision'])
         deploys = [c for c in command.call_args_list if c.args[0].endswith('with-ghcr-auth.sh')]
-        self.assertEqual(deploys[0].kwargs['BACKEND_IMAGE_REVISION'], OLD['revision'])
-        self.assertEqual(deploys[-1].kwargs['FRONTEND_IMAGE_REVISION'], NEW['revision'])
-        self.assertEqual(deploys[1].kwargs['BACKEND_IMAGE_REF'], '')
+        # Each image is checked against the commit that it was built from, which may be older than the release.
+        for deploy, release in zip(deploys, (OLD, OLD, NEW, NEW), strict=True):
+            self.assertEqual(deploy.args[-1], release['revision'])
+            self.assertEqual(deploy.kwargs['BACKEND_IMAGE_REVISION'], release['backend_revision'])
+            self.assertEqual(deploy.kwargs['FRONTEND_IMAGE_REVISION'], release['frontend_revision'])
+        self.assertEqual((deploys[1].kwargs['BACKEND_IMAGE_REF'], deploys[1].kwargs['FRONTEND_IMAGE_REF']), ('', ''))
         self.assertEqual(command.call_args_list[-1].args, ('scripts/cd/rollback.sh', OLD['backend'], OLD['frontend']))
         # Each release is delivered with its own files.
-        self.assertEqual([c.args[0] for c in self.selected.call_args_list], [OLD['revision'], NEW['revision'], NEW['revision']])
+        self.assertEqual([c.args[0] for c in self.selected.call_args_list], [OLD['revision']] * 2 + [NEW['revision']] * 2)
 
     def test_interrupted_release_is_delivered_again_with_the_same_images(self):
         report, command, _ = self.execute([state(OLD), state(OLD), state(NEW), state(OLD)])
@@ -224,12 +233,6 @@ class RehearsalTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'replaced a running pod'):
             rehearsal.exercise_delivery(command, Mock(), cluster, Mock(), OLD, NEW, report)
         self.assertEqual(report['checkpoint_failure'], 'monitoring_replaced')
-
-    def test_legacy_reapplication_does_not_claim_distinct_release_recovery(self):
-        report, command, _ = self.execute([state(OLD), state(OLD), state(OLD)], current=copy.copy(OLD))
-        self.assertFalse(report['distinct_release_rollback'])
-        self.assertNotIn('current', report['checkpoints'])
-        self.assertEqual(len(command.call_args_list), 6)
 
     def test_changed_migrations_or_replaced_claims_stop_before_rollback(self):
         for change in ('migration', 'claim'):
