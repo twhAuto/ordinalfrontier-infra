@@ -1,7 +1,7 @@
 // Deploys the release that the pin on the release branch names. A changed pin starts it, and
 // starting it by hand applies the pinned release again, for example after a settings change.
-// Every script comes from main of this repository. The application's files, its load test and its
-// security scan come from the pinned release.
+// Every script comes from main of this repository. Only the application's own files come from the
+// pinned release.
 
 def withGhcr(Closure body) {
     withCredentials([usernamePassword(credentialsId: 'battlefield-ghcr', usernameVariable: 'GHCR_USER', passwordVariable: 'GHCR_TOKEN'),
@@ -168,7 +168,7 @@ pipeline {
                             steps {
                                 script {
                                     withAccessServiceToken {
-                                        sh 'ASSURANCE_ARTIFACT_DIR="$WORKSPACE/artifacts" K6_VUS=3 K6_DURATION=30s "$BATTLEFIELD_APPLICATION_DIR/scripts/perf/run-k6.sh"'
+                                        sh 'K6_VUS=3 K6_DURATION=30s ./scripts/ops/load-test.sh'
                                     }
                                 }
                             }
@@ -177,7 +177,7 @@ pipeline {
                             steps {
                                 script {
                                     withAccessServiceToken {
-                                        sh 'ASSURANCE_ARTIFACT_DIR="$WORKSPACE/artifacts" "$BATTLEFIELD_APPLICATION_DIR/scripts/security/zap-baseline.sh"'
+                                        sh './scripts/ops/security-scan.sh'
                                     }
                                 }
                             }

@@ -278,8 +278,7 @@ class DeliveryPipelineTests(unittest.TestCase):
                          ['git -C "$BATTLEFIELD_APPLICATION_DIR" checkout --quiet --detach "$RELEASE_REVISION"\''])
         self.positions('env.INFRA_REVISION = checkout(scm: scm, poll: false, changelog: false).GIT_COMMIT',
                        'deployed by infra ${env.INFRA_REVISION}"')
-        for script in ('scripts/perf/run-k6.sh', 'scripts/security/zap-baseline.sh'):
-            self.assertIn(f'"$BATTLEFIELD_APPLICATION_DIR/{script}"', self.pipeline)
+        self.positions('./scripts/ops/load-test.sh', './scripts/ops/security-scan.sh')
 
     def test_monitoring_is_only_checked(self):
         # Whatever release is pinned, a delivery selects every component except monitoring.

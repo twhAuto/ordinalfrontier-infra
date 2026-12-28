@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# The files that the application provides and infra deploys. BATTLEFIELD_APPLICATION_DIR names
+# What infra takes from the application, starting with its files. BATTLEFIELD_APPLICATION_DIR names
 # the checkout of the application; by default it is this one. Scripts in other languages read
 # the same variable.
 application_dir="${BATTLEFIELD_APPLICATION_DIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)}"
@@ -18,6 +18,11 @@ application_manifests=(
   infra/deploy/overlays/local/application
   infra/deploy/overlays/local/migration
 )
+
+# What the checks of a running release use: a k6 scenario of the application, and the reads that
+# the security scan records, each with the list that its JSON answer must hold.
+application_load_scenario=backend/test/performance/k6-smoke.js
+application_scan_reads=(/v1/scenarios=scenarios)
 
 # Copy the manifests of infra and of the application into one tree, so that the overlays find
 # both. A checkout may hold private environment files, which are left out.
