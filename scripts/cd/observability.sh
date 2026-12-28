@@ -5,7 +5,8 @@
 #
 #   observability.sh render DIRECTORY   write the manifests a rollout applies
 #   observability.sh kibana-needs       print restart, setup, unchanged or unknown
-#   observability.sh rollout            apply the manifests and wait until everything runs
+#   observability.sh rollout            apply the manifests and wait until everything runs; on
+#                                       Kind also the routes, which a production delivery applies
 
 set -Eeuo pipefail
 
@@ -37,7 +38,9 @@ runtime_dir=""
 rollout_overlays=""
 rollout_pids=()
 
-deployment_components_select observability deployment
+components=observability
+[[ "${CLUSTER_DRIVER}" != kind ]] || components=observability,gateway
+deployment_components_select "${components}" deployment
 trap cluster_deploy_cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -61,5 +64,6 @@ case "${action}" in
     ;;
   rollout)
     cluster_deploy_observability
+    if deployment_component_selected gateway; then cluster_deploy_gateway; fi
     ;;
 esac

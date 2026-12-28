@@ -6,12 +6,20 @@ owns signal paths, metric and log contracts, trace relationships and proposed SL
 
 ## Run the local stack
 
-After [dev environment registration and secret preparation](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/local-setup.md#wsl-setup-and-normal-use),
-build and deploy the complete stack with:
+Start the game on its local cluster first, as its
+[local setup](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/local-setup.md#wsl-setup-and-normal-use) describes. That
+also registers the cluster, and the commands here read the registration. Then install the
+stack from this repository and check it:
 
 ```bash
-DEPLOY_COMPONENTS=all SMOKE_TEST_OBSERVABILITY=1 ./scripts/dev/deploy-local.sh
+export DEPLOY_ENV=dev BATTLEFIELD_APPLICATION_DIR=/absolute/path/to/autonomous_battlefield
+./scripts/cd/observability.sh rollout
+./scripts/cd/smoke-test.sh monitoring
 ```
+
+`BATTLEFIELD_APPLICATION_DIR` names a checkout of the game, which owns its dashboards and
+alert rules. Run the commands again after a change to either repository. They replace only
+the pods whose settings changed and leave the game's own pods alone.
 
 Visit `http://grafana.localhost:8888` and open **Autonomous Battlefield /
 Autonomous Battlefield Overview** for application SLIs, **Autonomous
@@ -268,7 +276,7 @@ kubectl -n battlefield annotate deployment/battlefield-kibana \
   autonomous-battlefield.dev/kibana-setup-
 ```
 
-On Kind, run `DEPLOY_COMPONENTS=observability ./scripts/dev/deploy-local.sh`. In
+On Kind, [install the local stack](#run-the-local-stack) again. In
 production, [apply monitoring](#change-production-monitoring).
 
 ## Find a battle trace

@@ -129,7 +129,7 @@ cluster_deploy_validate_inputs() {
 cluster_deploy_validate_cluster() {
   if [[ "${CLUSTER_DRIVER:-kind}" == kind ]] && ! kind get clusters | grep -Fxq "${cluster_name}"; then
     echo "kind cluster not found: ${cluster_name}" >&2
-    echo "Create it with ./scripts/dev/create-kind-cluster.sh" >&2
+    echo "Create it with ./scripts/dev/create-kind-cluster.sh in the application's checkout." >&2
     return 1
   fi
 
@@ -139,7 +139,7 @@ cluster_deploy_validate_cluster() {
       >/dev/null 2>&1; then
     echo "Envoy Gateway and the Gateway API are not installed in ${cluster_name}." >&2
     if [[ "${CLUSTER_DRIVER:-kind}" == kind ]]; then
-      echo "Install them with ./scripts/dev/create-kind-cluster.sh" >&2
+      echo "Install them with ./scripts/dev/create-kind-cluster.sh in the application's checkout." >&2
     else
       echo "Verify the registered platform before application delivery." >&2
     fi
@@ -250,14 +250,14 @@ cluster_deploy_validate_artifacts() {
   if [[ "${image_source}" == "local" ]] && deployment_component_selected backend \
     && ! docker image inspect "${backend_image}:${backend_image_tag}" >/dev/null 2>&1; then
     echo "Local image not found: ${backend_image}:${backend_image_tag}" >&2
-    echo "Build the backend revision first with BUILD_COMPONENTS=backend ./scripts/ci/build-images.sh" >&2
+    echo "Build it first with ./scripts/ci/build-images.sh in the application's checkout." >&2
     return 1
   fi
 
   if [[ "${image_source}" == "local" ]] && deployment_component_selected frontend \
     && ! docker image inspect "${frontend_image}:${frontend_image_tag}" >/dev/null 2>&1; then
     echo "Local image not found: ${frontend_image}:${frontend_image_tag}" >&2
-    echo "Build the frontend revision first with BUILD_COMPONENTS=frontend ./scripts/ci/build-images.sh" >&2
+    echo "Build it first with ./scripts/ci/build-images.sh in the application's checkout." >&2
     return 1
   fi
 
