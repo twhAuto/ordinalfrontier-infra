@@ -4,9 +4,6 @@ This repository runs OrdinalFrontier: the server, its virtual machines and K3s c
 delivery, Jenkins, monitoring and backups. The game itself is in
 [autonomous_battlefield](https://github.com/twhAuto/autonomous_battlefield).
 
-> **Production is managed from the copy of these files in `autonomous_battlefield`.**
-> Nothing in this repository deploys. Make a change to production there.
-
 ## What is here
 
 | Folder | Holds |
@@ -15,9 +12,10 @@ delivery, Jenkins, monitoring and backups. The game itself is in
 | [`scripts/`](scripts/) | The commands that use them: `infra/` for servers, `cd/` for delivery, `ops/` for operations, `ci/` for Jenkins and checks |
 | [`docs/operations/`](docs/operations/) | Runbooks. Start with [deployment](docs/operations/deployment.md), [Jenkins](docs/operations/jenkins.md) and [platform jobs](docs/operations/platform-jobs.md) |
 
-The runbooks are written for a checkout of `autonomous_battlefield`, so some commands use
-scripts that exist only there. The history up to the split was copied from that repository,
-and its commit messages link to the pull requests there.
+Production is changed only by the Jenkins jobs that read `main` of this repository, and by an
+operator who follows a runbook. Some runbook commands use scripts that exist only in
+`autonomous_battlefield`; run those in a checkout of it. The history up to the split was
+copied from that repository, and its commit messages link to the pull requests there.
 
 ## The game's files
 
@@ -41,8 +39,8 @@ python3 scripts/test/test-cross-review.py
 python3 scripts/test/test-jenkins-jobs.py
 ```
 
-[`Jenkinsfile`](Jenkinsfile) runs the same checks for a pull request into `main`. Other
-Jenkins jobs [compare production with this repository](docs/operations/production-checks.md).
+[`Jenkinsfile`](Jenkinsfile) runs the same checks for a
+[pull request into `main`](docs/operations/jenkins.md#pull-requests-of-this-repository).
 
 ## Contributing
 

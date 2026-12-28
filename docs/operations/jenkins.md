@@ -55,6 +55,10 @@ configuration by hand to match it.
 | `battlefield-platform/delivery` | [Platform jobs](platform-jobs.md) | Check of the [release pin](#release-pin) every 2 minutes, or manual | Deployment of the pinned release to production |
 | `battlefield-platform/load` | [Platform jobs](platform-jobs.md) | Manual only | [Load test](#production-k6-and-zap) of production |
 | Other `battlefield-platform/*` | [Platform jobs](platform-jobs.md) | Manual only | Reviewed host, VM, K3s, CLI worker and monitoring plan/apply/verify |
+| `ordinalfrontier-infra` (Multibranch) | [`seed-pull-request-job.py`](../../scripts/infra/seed-pull-request-job.py), [`Jenkinsfile`](../../Jenkinsfile) | Periodic repository scan every 2 minutes | [Checks of pull requests](#pull-requests-of-this-repository) in this repository |
+
+The platform jobs and `ordinalfrontier-infra` read this repository. The other two read
+`autonomous_battlefield`.
 
 ### Repository job
 
@@ -86,6 +90,28 @@ Each `PR-N` child job numbers its builds independently, and the `Jenkinsfile`
 keeps the last 20 builds of each active job. Closed PRs become orphaned child jobs,
 which are kept for 30 days, up to 20 items. After that, a scan deletes the job;
 GitHub keeps the check result, but its Jenkins link stops working.
+
+### Pull requests of this repository
+
+`ordinalfrontier-infra` stands outside the `battlefield-platform` folder, because a pull
+request can edit the `Jenkinsfile` it runs and must not reach the folder's credentials. It
+builds only branches of this repository, never forks. The builds still
+[share one server with production](#shared-ci-and-production-agent).
+
+To create the job, or to update it after a change to its definition, give the Jenkins GitHub
+App access to this repository, put an API token of a Jenkins administrator in a private file,
+and open a tunnel to Jenkins in one terminal:
+
+```bash
+ssh -N -L 8080:127.0.0.1:8080 <operator>@<host>
+```
+
+Then run this in another. It starts no build, and stops if somebody else made a job with the
+same name:
+
+```bash
+python3 scripts/infra/seed-pull-request-job.py --token-file /absolute/private/path
+```
 
 ### Assurance job
 

@@ -87,8 +87,9 @@ The pin list is not a complete controller rebuild or dependency lockfile.
 
 ### Pipeline source paths
 
-The multibranch application job uses the root `Jenkinsfile`. Auxiliary jobs use
-these paths in their trusted `main` checkout:
+Both multibranch jobs use the root `Jenkinsfile` of their repository. The platform jobs use
+these paths in `main` of this repository, and `battlefield-assurance` in `main` of the
+application:
 
 | Job | Script path |
 | --- | --- |

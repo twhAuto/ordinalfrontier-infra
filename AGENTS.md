@@ -8,10 +8,14 @@ this repository only.
 
 - `main` is the integration branch. Create every work branch from a freshly fetched
   `origin/main` and open its pull request with `--base main`.
-- Production is managed from `autonomous_battlefield`. Do not change it from this
-  repository. Plans and read-only checks against it need the user's approval.
-- Fix a file that both repositories hold in `autonomous_battlefield`. The fix comes here
-  with the next copy of the infra files.
+- Production is managed from this repository. A merge into `main` starts nothing, but the
+  next delivery or platform job uses it. Every production action, including plans and
+  read-only checks, needs the user's approval.
+- Deploying or going back means a pull request into the `release` branch, made by
+  `scripts/cd/pin-release.sh`. It changes nothing but the
+  [release pin](docs/operations/jenkins.md#release-pin). Open one only when the user asks
+  for that deployment. Merging it starts the delivery.
+- Infrastructure files are owned here, also where `autonomous_battlefield` holds a copy.
 - Before opening a pull request, run the [checks in the README](README.md#checks).
 - This repository is public. Keep credentials, private addresses and personal data out of
   files, commits and pull requests.
