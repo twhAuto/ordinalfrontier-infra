@@ -21,8 +21,6 @@ import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
-# The checkout that holds the application's files and history.
-APPLICATION = Path(os.environ.get('BATTLEFIELD_APPLICATION_DIR') or ROOT)
 # This directory contains our platform.py. Keep it from shadowing the standard
 # library's platform module when uuid is loaded by the VM fixture on Python 3.12.
 sys.path = [entry for entry in sys.path if Path(entry).resolve() != Path(__file__).resolve().parent]
@@ -38,6 +36,7 @@ def load(name, path):
 platform = load('platform_rehearsal', 'scripts/infra/rehearse-k3s.py')
 base, k3s = platform.base, platform.k3s
 recovery = load('delivery_recovery', 'scripts/lib/production_recovery.py')
+APPLICATION = (*recovery.BACKENDS, 'battlefield-frontend')
 
 
 def releases(args):
@@ -60,7 +59,8 @@ def releases(args):
     return previous, current
 
 
-def inspect_delivery(environment, evidence_dir):
+def inspect_delivery(environment, evidence_dir, *names):
+    """Read the named parts of the cluster's state, or all of them."""
     kube = ['kubectl', '--request-timeout=15s', '--context', 'battlefield-production', '-n', 'battlefield']
     def read(*arguments):
         # Keep API/psql output private, including errors and partial timeout output.
@@ -76,25 +76,43 @@ def inspect_delivery(environment, evidence_dir):
                 raise ValueError('Inspection failed; inspect inspection.private.log') from error
             print(result.stdout, file=log)
             return json.loads(result.stdout)
-    return {
-        'deployments': read('get', 'deployments', '-o', 'json'),
-        'claims': read('get', 'pvc', '-o', 'json'),
-        'migrations': read('exec', 'battlefield-postgres-0', '--', 'sh', '-ec',
+    parts = {
+        'deployments': ('get', 'deployments', '-o', 'json'),
+        'claims': ('get', 'pvc', '-o', 'json'),
+        'pods': ('get', 'pods', '--all-namespaces', '-o', 'json'),
+        'migrations': ('exec', 'battlefield-postgres-0', '--', 'sh', '-ec',
             'exec psql -X -v ON_ERROR_STOP=1 -At --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" -c "$1"', '_',
             "SELECT COALESCE(json_agg(version_id ORDER BY version_id), '[]'::json) FROM "
             "(SELECT DISTINCT ON (version_id) version_id, is_applied FROM public.goose_db_version "
             "ORDER BY version_id, id DESC) v WHERE is_applied;")}
+    return {name: read(*parts[name]) for name in names or parts}
 
 
 class RolloutPending(ValueError):
     """A correctly selected release is still converging to its desired replica count."""
 
 
+def application_images(state):
+    """The image that each application Deployment asks for, whether or not its pods run yet."""
+    return {item['metadata']['name']: container['image'] for item in state['deployments']['items']
+            for container in item['spec']['template']['spec']['containers']
+            if container['name'] == item['metadata']['name'].removeprefix('battlefield-')
+            and item['metadata']['name'] in APPLICATION}
+
+
+def supporting_pods(state):
+    """Identity of every lasting pod beside the application: monitoring, logging and storage."""
+    return {item['metadata']['name']: item['metadata']['uid'] for item in state['pods']['items']
+            if item['metadata']['namespace'] in ('battlefield', 'battlefield-logging') and item['status']['phase'] == 'Running'
+            and not item['metadata']['name'].startswith(tuple(name + '-' for name in APPLICATION))
+            and all(owner['kind'] != 'Job' for owner in item['metadata'].get('ownerReferences', []))}
+
+
 def checkpoint(state, release):
     """Accept only converged exact images and the two bound retained application claims."""
     deployments = {d['metadata']['name']: d for d in state['deployments']['items']}
     images = {}
-    for name in (*recovery.BACKENDS, 'battlefield-frontend'):
+    for name in APPLICATION:
         item = deployments[name]
         desired = item['spec'].get('replicas', 1)
         status = item['status']
@@ -130,8 +148,23 @@ def converged_checkpoint(inspect, release):
             time.sleep(5)
 
 
-def exercise_delivery(command, inspect, probe, previous, current, report):
-    """Use normal delivery and rollback commands against the caller's isolated registration."""
+def wait_to_interrupt(child, reached, limit=1800):
+    """Return once a running command has reached the point where it is to be interrupted."""
+    deadline = time.monotonic() + limit
+    while not reached():
+        if child.poll() is not None:
+            raise ValueError('The command ended before it could be interrupted')
+        if time.monotonic() > deadline:
+            raise ValueError('The command did not reach the point of interruption')
+        time.sleep(1)
+
+
+def exercise_delivery(command, select, inspect, probe, previous, current, report):
+    """Use normal delivery and rollback commands against the caller's isolated registration.
+
+    `select` puts the application's checkout at a release, as the delivery job does. A rollback
+    leaves it at the release that is being replaced.
+    """
     report['checkpoints'] = {}
     def check(name, release):
         report['stage'] = name
@@ -146,10 +179,11 @@ def exercise_delivery(command, inspect, probe, previous, current, report):
         probe()
         report['checkpoints'][name] = evidence
 
-    def deploy(release, components):
+    def deploy(release, components, **options):
+        select(release['revision'])
         command('scripts/ci/with-ghcr-auth.sh', str(ROOT/'scripts/cd/deploy.sh'), release['revision'],
                 DEPLOY_COMPONENTS=components, BACKEND_IMAGE_REF=release['backend'], FRONTEND_IMAGE_REF=release['frontend'],
-                BACKEND_IMAGE_REVISION=release['revision'], FRONTEND_IMAGE_REVISION=release['revision'])
+                BACKEND_IMAGE_REVISION=release['revision'], FRONTEND_IMAGE_REVISION=release['revision'], **options)
 
     print('Deploying and checking the previous verified release', flush=True)
     deploy(previous, 'all')
@@ -159,6 +193,13 @@ def exercise_delivery(command, inspect, probe, previous, current, report):
     # This record belongs only to the synthetic private fixture. It is never
     # copied to production or represented as public Access acceptance.
     command('scripts/cd/production-recovery.sh', 'record', previous['revision'])
+    print('Applying monitoring again, which must replace nothing', flush=True)
+    before = supporting_pods(inspect('pods'))
+    command('scripts/cd/observability.sh', 'rollout')
+    if not before or supporting_pods(inspect('pods')) != before:
+        report['checkpoint_failure'] = 'monitoring_replaced'
+        raise ValueError('A repeated monitoring rollout replaced a running pod')
+    report['monitoring_pods_kept'] = sorted(before)
     print('Checking configuration-only delivery preserves both images', flush=True)
     command('scripts/ci/with-ghcr-auth.sh', str(ROOT/'scripts/cd/deploy.sh'), previous['revision'],
             DEPLOY_COMPONENTS='application', BACKEND_IMAGE_REF='', FRONTEND_IMAGE_REF='',
@@ -166,6 +207,13 @@ def exercise_delivery(command, inspect, probe, previous, current, report):
     check('configuration_only', previous)
     distinct = previous != current
     if distinct:
+        print('Interrupting the second release while it replaces the application', flush=True)
+        new = {current['backend'], current['frontend']} - {previous['backend'], previous['frontend']}
+        # The settings of a production delivery, which may restore the previous images when it stops.
+        deploy(current, 'backend,frontend', ROLLBACK_ON_FAILURE='1', BATTLEFIELD_ACCESS_COMPATIBLE_BACKEND_DIGEST=previous['backend'],
+               interrupt=lambda: not new.isdisjoint(application_images(inspect('deployments')).values()))
+        # Either release, or a mix, may be left. The next delivery has to finish the job.
+        report['interrupted_release_left'] = application_images(inspect('deployments'))
         print('Upgrading to the second verified release', flush=True)
         deploy(current, 'backend,frontend')
         check('current', current)
@@ -222,8 +270,6 @@ def main():
         parser.add_argument('--previous-' + name)
     args = parser.parse_args()
     previous, current = releases(args)
-    for release in (previous, current):
-        base.run('git', '-C', str(APPLICATION), 'cat-file', '-e', release['revision'] + '^{commit}')
     os.umask(0o077)
     if args.evidence_dir.resolve().is_relative_to(ROOT):
         raise ValueError('Evidence must be outside the checkout')
@@ -252,6 +298,13 @@ def main():
                                  for p in (ROOT/directory).rglob('*') if p.is_file() and '__pycache__' not in p.parts}}
     with tempfile.TemporaryDirectory(prefix='bf-delivery-rehearsal-') as temporary:
         work = Path(temporary)
+        application = work/'application'
+        def select(revision):
+            base.run('git', '-C', str(application), 'checkout', '--quiet', '--detach', revision)
+        subprocess.run([str(ROOT/'scripts/ci/checkout-application.sh'), 'main'], check=True,
+                       env=os.environ | {'BATTLEFIELD_APPLICATION_DIR': str(application)})
+        for release in (previous, current):
+            base.run('git', '-C', str(application), 'merge-base', '--is-ancestor', release['revision'], 'origin/main')
         guest = base.Rehearsal(work, args.evidence_dir, 'default', memory_mib=8192, root_gib=32, cpus=4)
         try:
             print('Creating owned disposable delivery guest ' + guest.name, flush=True)
@@ -280,16 +333,21 @@ def main():
                 env={k:v for k,v in os.environ.items() if not k.startswith(('BF_','BATTLEFIELD_','DEPLOY_','KUBERNETES_','KIND_','DOCKER_','BACKEND_','FRONTEND_','SMOKE_'))
                      and k not in ('KUBECONFIG','CLUSTER_DRIVER','TARGET_URL','ZAP_TARGET_URL','IMAGE_SOURCE','ENFORCE_SUPPLY_CHAIN_POLICY','LANGFUSE_ENABLED')}
                 env.update(DEPLOY_ENV='production',BATTLEFIELD_ENV_FILE=str(registration/'deployment.env'),BATTLEFIELD_CONFIG_DIR=str(registration),
+                    BATTLEFIELD_APPLICATION_DIR=str(application),
                     KUBECONFIG=str(work/'source-kubeconfig'),KUBELET_CA_FILE=str(work/'ca.crt'),TARGET_URL='https://fixture.example.com',
                     GHCR_USER=username,GHCR_TOKEN=password,COSIGN_PUBLIC_KEY_FILE=str(args.public_key.resolve()),
                     BACKEND_IMAGE_REF=args.backend,FRONTEND_IMAGE_REF=args.frontend,LANGFUSE_ENABLED='0',
                     BATTLEFIELD_BACKUP_DIR=str(work/'backups'),VERIFY_ARTIFACT_DIR=str(work/'verification'))
                 env[k3s.lock.ENV]=str(fd)
-                def command(name,*arguments,**changes):
+                def command(name,*arguments,interrupt=None,**changes):
                     report['stage'] = name
                     with (args.evidence_dir/(name.replace('/','-')+'.private.log')).open('a') as log:
                         with k3s.lock.supervised([str(ROOT/name),*arguments], env=env|changes, pass_fds=(fd,),
                                                  stdout=log, stderr=log) as child:
+                            if interrupt:
+                                # Leaving the block stops the command and everything it started.
+                                wait_to_interrupt(child, interrupt)
+                                return
                             code = child.wait(timeout=1800)
                             if code:
                                 report['command_exit'] = code
@@ -314,7 +372,7 @@ def main():
                             ('battlefield-frontend', 8080, '/livez', 200),
                             ('battlefield-ai-gateway', 8084, '/healthz', 204)]:
                         private_probe(env, work, service, port, path, status)
-                exercise_delivery(command, lambda: inspect_delivery(env, args.evidence_dir), probe, previous, current, report)
+                exercise_delivery(command, select, lambda *names: inspect_delivery(env, args.evidence_dir, *names), probe, previous, current, report)
 
         finally:
             try:

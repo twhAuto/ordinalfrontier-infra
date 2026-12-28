@@ -1,7 +1,7 @@
 // Deploys the release that the pin on the release branch names. A changed pin starts it, and
 // starting it by hand applies the pinned release again, for example after a settings change.
-// This file, check-release.py and the monitoring check come from main. Every other script comes
-// from the pinned revision, so call them in a way that the releases you may go back to understand.
+// Every script comes from main of this repository. The application's files, its load test and its
+// security scan come from the pinned release.
 
 def withGhcr(Closure body) {
     withCredentials([usernamePassword(credentialsId: 'battlefield-ghcr', usernameVariable: 'GHCR_USER', passwordVariable: 'GHCR_TOKEN'),
@@ -54,14 +54,17 @@ pipeline {
                     // Only the pin starts a delivery. Jenkins also polls this checkout of main if it keeps
                     // a change log, or if the pin's checkout of the same repository has no name of its own.
                     // Either way, every poll would then deploy again.
-                    env.MAIN_REVISION = checkout(scm: scm, poll: false, changelog: false).GIT_COMMIT
+                    env.INFRA_REVISION = checkout(scm: scm, poll: false, changelog: false).GIT_COMMIT
                     dir('artifacts/pin') {
                         checkout([$class: 'GitSCM', branches: [[name: '*/release']], userRemoteConfigs: scm.userRemoteConfigs,
                                   extensions: [[$class: 'ScmName', name: 'release-pin']]])
                     }
                     env.CI_WORK_ROOT = "${pwd(tmp: true)}/autonomous-battlefield"
                     env.TMPDIR = "${env.CI_WORK_ROOT}/tmp"
-                    sh 'mkdir -p "$TMPDIR"'
+                    env.BATTLEFIELD_APPLICATION_DIR = "${env.CI_WORK_ROOT}/application"
+                    // The folder is left behind if the server stopped during a delivery. The check of the
+                    // release needs the history of the application's main.
+                    sh 'rm -rf "$CI_WORK_ROOT"; mkdir -p "$TMPDIR"; ./scripts/ci/checkout-application.sh main'
                 }
             }
         }
@@ -72,7 +75,6 @@ pipeline {
                 KUBECONFIG = credentials('battlefield-production-kubeconfig')
                 BATTLEFIELD_APPLICATION_FILE = credentials('battlefield-production-application-env')
                 // Everything except monitoring, which battlefield-platform/observability changes.
-                // Older releases know both settings, so going back to one leaves monitoring alone too.
                 DEPLOY_COMPONENTS = 'infrastructure,backend,frontend,gateway,network-policy'
                 SMOKE_TEST_OBSERVABILITY = '0'
             }
@@ -85,7 +87,8 @@ pipeline {
                             }
                             env.RELEASE_REVISION = sh(script: '. ./artifacts/release.env; echo "$RELEASE_REVISION"', returnStdout: true).trim()
                             currentBuild.displayName = "#${env.BUILD_NUMBER} ${env.RELEASE_REVISION.take(12)}"
-                            sh 'git checkout --quiet --detach "$RELEASE_REVISION"'
+                            currentBuild.description = "Release ${env.RELEASE_REVISION}, deployed by infra ${env.INFRA_REVISION}"
+                            sh 'git -C "$BATTLEFIELD_APPLICATION_DIR" checkout --quiet --detach "$RELEASE_REVISION"'
                         }
                     }
                 }
@@ -165,7 +168,7 @@ pipeline {
                             steps {
                                 script {
                                     withAccessServiceToken {
-                                        sh 'ASSURANCE_ARTIFACT_DIR="$WORKSPACE/artifacts" K6_VUS=3 K6_DURATION=30s "${BATTLEFIELD_APPLICATION_DIR:-.}/scripts/perf/run-k6.sh"'
+                                        sh 'ASSURANCE_ARTIFACT_DIR="$WORKSPACE/artifacts" K6_VUS=3 K6_DURATION=30s "$BATTLEFIELD_APPLICATION_DIR/scripts/perf/run-k6.sh"'
                                     }
                                 }
                             }
@@ -174,7 +177,7 @@ pipeline {
                             steps {
                                 script {
                                     withAccessServiceToken {
-                                        sh 'ASSURANCE_ARTIFACT_DIR="$WORKSPACE/artifacts" "${BATTLEFIELD_APPLICATION_DIR:-.}/scripts/security/zap-baseline.sh"'
+                                        sh 'ASSURANCE_ARTIFACT_DIR="$WORKSPACE/artifacts" "$BATTLEFIELD_APPLICATION_DIR/scripts/security/zap-baseline.sh"'
                                     }
                                 }
                             }
@@ -206,13 +209,9 @@ pipeline {
                 stage('Monitoring check') {
                     steps {
                         // Read-only. Broken monitoring marks the build unstable but never fails delivery or
-                        // triggers rollback; repair it with battlefield-platform/observability. That job
-                        // applies main, so the check compares the cluster with main as well.
+                        // triggers rollback; repair it with battlefield-platform/observability.
                         catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE') {
-                            sh '''
-                                git checkout --quiet --detach "$MAIN_REVISION"
-                                python3 scripts/infra/observability.py verify --report artifacts/observability-verify.json
-                            '''
+                            sh 'python3 scripts/infra/observability.py verify --report artifacts/observability-verify.json'
                         }
                     }
                 }
@@ -229,7 +228,7 @@ pipeline {
             archiveArtifacts artifacts: 'artifacts/**/*', allowEmptyArchive: true, fingerprint: true
         }
         success {
-            echo "Production runs and verified ${env.RELEASE_REVISION}."
+            echo "Production runs and verified ${env.RELEASE_REVISION}, deployed by infra ${env.INFRA_REVISION}."
         }
         failure {
             echo 'Delivery failed. If the log shows a rollback, production runs the previous release while the pin names the failed one: pin the previous release again.'

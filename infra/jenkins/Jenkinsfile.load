@@ -24,6 +24,8 @@ pipeline {
                     }
                     deleteDir()
                     checkout scm
+                    env.BATTLEFIELD_APPLICATION_DIR = "${pwd(tmp: true)}/application-${env.BUILD_NUMBER}"
+                    sh './scripts/ci/checkout-application.sh pinned'
                 }
             }
         }
@@ -34,13 +36,18 @@ pipeline {
             }
             steps {
                 withCredentials([file(credentialsId: 'battlefield-production-access-service-token', variable: 'BATTLEFIELD_ACCESS_SERVICE_TOKEN_FILE')]) {
-                    sh 'set +x; chmod 600 "$BATTLEFIELD_ACCESS_SERVICE_TOKEN_FILE"; ASSURANCE_ARTIFACT_DIR="$WORKSPACE/artifacts" K6_VUS="$LOAD_VUS" K6_DURATION="$LOAD_DURATION" "${BATTLEFIELD_APPLICATION_DIR:-.}/scripts/perf/run-k6.sh"'
+                    sh 'set +x; chmod 600 "$BATTLEFIELD_ACCESS_SERVICE_TOKEN_FILE"; ASSURANCE_ARTIFACT_DIR="$WORKSPACE/artifacts" K6_VUS="$LOAD_VUS" K6_DURATION="$LOAD_DURATION" "$BATTLEFIELD_APPLICATION_DIR/scripts/perf/run-k6.sh"'
                 }
             }
         }
     }
     post {
         always {
+            script {
+                if (env.BATTLEFIELD_APPLICATION_DIR) {
+                    dir(env.BATTLEFIELD_APPLICATION_DIR) { deleteDir() }
+                }
+            }
             archiveArtifacts artifacts: 'artifacts/**/*', allowEmptyArchive: true, fingerprint: true
         }
     }

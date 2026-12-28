@@ -116,26 +116,30 @@ python3 scripts/infra/rehearse-k3s-delivery.py \
   --evidence-dir /private/new-delivery-rehearsal
 ```
 
-Use previously signed `repository@sha256:...` images and a full revision available
-in the checkout. The private registry file uses Docker's `auths.ghcr.io.auth`
-format and read-only package access. The public verification key must be the
-trusted signing key. Both full source revisions must exist in the checkout, differ,
-and refer to different image pairs. The previous-release arguments must be supplied
-together and must not be empty. Omitting all three retains the older same-digest
-reapplication mode,
-which explicitly reports `distinct_release_rollback: false`.
+Use previously signed `repository@sha256:...` images. The harness clones the application
+and delivers each release with its own files. The private registry file uses Docker's
+`auths.ghcr.io.auth` format and read-only package access. The public verification key must
+be the trusted signing key. Both full source revisions must be in the history of the
+application's `main`, differ, and refer to different image pairs. The previous-release
+arguments must be supplied together and must not be empty. Omitting all three retains the
+older same-digest reapplication mode, which explicitly reports
+`distinct_release_rollback: false`.
 The evidence directory must be new and outside the checkout.
 The harness holds the existing operator lock and invokes the actual platform
 roles, registration, signature/attestation checks, migration backup, migrations,
-application and monitoring rollout, configuration-only delivery, upgrade to the
-second signed release and database-bound rollback to the previous exact pair.
+application and monitoring rollout, a repeated monitoring rollout, configuration-only
+delivery, upgrade to the second signed release and database-bound rollback to the previous
+exact pair. The repeated monitoring rollout must keep every running pod. The upgrade is
+stopped as soon as one Deployment has an image of the second release, and must succeed when
+it is delivered again.
 Each deployment verifies its expected source-revision signature annotations.
 Choose releases with compatible migration state: the rehearsal fails before rollback
 if the live ledger changes. It does not run down migrations or infer compatibility. Synthetic application
 secrets and disabled managed Players prevent a second production application from being activated.
 
-`report.json` records source hashes and checkpoints for the previous release,
-configuration-only delivery, the new release and restoration. Each checkpoint
+`report.json` records source hashes, the images that the stopped upgrade left, and
+checkpoints for the previous release, configuration-only delivery, the new release and
+restoration. Each checkpoint
 requires all five application Deployments to have the exact expected images and
 completed healthy rollouts, both retained claims to stay bound to the same PVC/PV
 identities, an unchanged migration ledger and passing private readiness/anonymous

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Opens the pull request that deploys one release by pinning it. The release is the
-# reference a main build prints and archives in artifacts/release/reference.txt; an
-# earlier one goes back to that release. The working tree is not touched.
+# reference that a main build of the application prints and archives in
+# artifacts/release/reference.txt; an earlier one goes back to that release. The pin is on
+# the release branch of this repository. No working tree is touched.
 
 set -Eeuo pipefail
 
@@ -11,10 +12,16 @@ if [[ "$#" -ne 1 || ! "$1" =~ ^[a-z0-9][a-z0-9._:/-]*:([0-9a-f]{40})@sha256:[0-9
 fi
 reference="$1"
 revision="${BASH_REMATCH[1]}"
+: "${BATTLEFIELD_APPLICATION_DIR:?Name a checkout of the application}"
+project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck source=scripts/lib/application-files.sh
+source "${project_dir}/scripts/lib/application-files.sh"
+cd -- "${project_dir}"
 
-git fetch --quiet origin main release
-if ! git merge-base --is-ancestor "${revision}" origin/main; then
-  echo "${revision} is not in the history of main." >&2
+git -C "${application_dir}" fetch --quiet origin main
+git fetch --quiet origin release
+if ! git -C "${application_dir}" merge-base --is-ancestor "${revision}" origin/main; then
+  echo "${revision} is not in the history of the application's main." >&2
   exit 1
 fi
 current="$(git show origin/release:release)"
@@ -25,14 +32,20 @@ fi
 current_revision="${current%@*}"
 current_revision="${current_revision##*:}"
 
-if git merge-base --is-ancestor "${current_revision}" "${revision}"; then
+# Lists the application's merges between two releases, linked to its repository from here.
+merges() {
+  git -C "${application_dir}" log --first-parent --format='- twhAuto/autonomous_battlefield@%h %s' "$1..$2" |
+    sed -E 's~(^|[ (])#([0-9]+)~\1twhAuto/autonomous_battlefield#\2~g'
+}
+
+if git -C "${application_dir}" merge-base --is-ancestor "${current_revision}" "${revision}"; then
   action="Release"
-  summary="Merged into \`main\` since the current pin:"
-  changes="$(git log --first-parent --format='- %h %s' "${current_revision}..${revision}")"
+  summary="Merged into the application's \`main\` since the current pin:"
+  changes="$(merges "${current_revision}" "${revision}")"
 else
   action="Go back to"
   summary="This removes from production:"
-  changes="$(git log --first-parent --format='- %h %s' "${revision}..${current_revision}")"
+  changes="$(merges "${revision}" "${current_revision}")"
 fi
 
 index="$(mktemp -d)"

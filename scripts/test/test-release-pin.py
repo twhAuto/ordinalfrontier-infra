@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
 """The production pin names one signed release, only a pull request changes it, and a change deploys it.
 
-Git runs for real against a local remote. Doubles answer Docker, gh and the database.
+Git runs for real against local remotes: the pin is in this repository, the releases are in the
+history of the application. Doubles answer Docker, gh and the database.
 """
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-CHECK, PIN = 'scripts/cd/check-release.py', 'scripts/cd/pin-release.sh'
+CHECK, PIN, CHECKOUT = 'scripts/cd/check-release.py', 'scripts/cd/pin-release.sh', 'scripts/ci/checkout-application.sh'
+APPLICATION_URL = 'https://github.com/twhAuto/autonomous_battlefield.git'
 RELEASES = 'registry.example/test/release'
 DIGEST, EARLIER = ('sha256:' + letter * 64 for letter in 'ab')
 DOCKER = '''#!/usr/bin/env python3
@@ -37,7 +40,7 @@ class ReleasePinTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.tmp = Path(directory.name)
         self.project = self.tmp / 'project with spaces'
-        for name in (CHECK, PIN, 'scripts/lib/release_file.py', 'scripts/ci/tool-versions.env'):
+        for name in (CHECK, PIN, CHECKOUT, 'scripts/lib/release_file.py', 'scripts/lib/application-files.sh', 'scripts/ci/tool-versions.env'):
             target = self.project / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, target)
@@ -48,21 +51,29 @@ class ReleasePinTests(unittest.TestCase):
             path.chmod(0o755)
         (self.tmp / 'cosign.pub').write_text('fixture key')
         self.log = self.tmp / 'calls'
+        self.application, self.application_remote = self.tmp / 'application of the game', self.tmp / 'application.git'
         self.env = {name: value for name, value in os.environ.items() if not name.startswith(('TEST_', 'GIT_', 'BATTLEFIELD_'))} | {
             'PATH': f'{self.tmp / "bin"}:{os.environ["PATH"]}', 'TEST_CALLS': str(self.log), 'DOCKER_CONFIG': str(self.tmp),
-            'COSIGN_PUBLIC_KEY_FILE': str(self.tmp / 'cosign.pub')}
+            'COSIGN_PUBLIC_KEY_FILE': str(self.tmp / 'cosign.pub'), 'BATTLEFIELD_APPLICATION_DIR': str(self.application),
+            # The scripts name the real address of the application; Git reads the local remote instead.
+            'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': f'url.{self.application_remote}.insteadOf', 'GIT_CONFIG_VALUE_0': APPLICATION_URL}
         for name, value in {'GIT_AUTHOR_NAME': 'Test', 'GIT_AUTHOR_EMAIL': 'test@example.invalid'}.items():
             self.env |= {name: value, name.replace('AUTHOR', 'COMMITTER'): value}
         self.git('init', '--quiet', '--initial-branch=main')
-        self.first, self.second = self.commit('First change'), self.commit('Second change')
+        self.commit('This repository', self.project)
+        self.git('init', '--quiet', '--initial-branch=main', str(self.application))
+        self.first, self.second = self.commit('First change'), self.commit('Merge pull request #7 from game/change')
+        self.git('clone', '--quiet', '--bare', str(self.application), str(self.application_remote))
+        self.git('remote', 'add', 'origin', APPLICATION_URL, cwd=self.application)
 
     def git(self, *args, cwd=None):
         return subprocess.run(['git', *args], cwd=cwd or self.project, env=self.env, check=True, capture_output=True, text=True).stdout.strip()
 
-    def commit(self, subject):
-        self.git('add', '.')
-        self.git('commit', '--quiet', '--allow-empty', '-m', subject)
-        return self.git('rev-parse', 'HEAD')
+    def commit(self, subject, cwd=None):
+        """A commit of the application, unless another checkout is named."""
+        self.git('add', '.', cwd=cwd or self.application)
+        self.git('commit', '--quiet', '--allow-empty', '-m', subject, cwd=cwd or self.application)
+        return self.git('rev-parse', 'HEAD', cwd=cwd or self.application)
 
     def run_script(self, *command, **env):
         self.log.write_text('')
@@ -109,20 +120,15 @@ class ReleasePinTests(unittest.TestCase):
 
     def test_a_release_that_does_not_match_main_or_its_pin_is_refused(self):
         self.refused('but the signed file is for', ['verify', 'pull'], release={'revision': self.second})
-        self.git('checkout', '--quiet', '--orphan', 'other')
+        self.git('checkout', '--quiet', '--orphan', 'other', cwd=self.application)
         stranger = self.commit('Not on main')
-        self.git('checkout', '--quiet', 'main')
+        self.git('checkout', '--quiet', 'main', cwd=self.application)
         self.refused('not in the history of main', ['verify', 'pull'],
                      pin=f'{RELEASES}:{stranger}@{DIGEST}', release={'revision': stranger})
 
-    def test_the_history_may_be_in_a_checkout_of_the_application(self):
-        application = self.tmp / 'application'
-        self.git('clone', '--quiet', str(self.project), str(application))
-        self.git('checkout', '--quiet', '--orphan', 'other')
-        self.commit('A history without the release')
-        self.refused('not in the history of main', ['verify', 'pull'])
-        result, _ = self.check(BATTLEFIELD_APPLICATION_DIR=str(application))
-        self.assertEqual(result.returncode, 0, result.stderr)
+    def test_a_revision_of_this_repository_is_not_a_release(self):
+        own = self.git('rev-parse', 'HEAD')
+        self.refused('not in the history of main', ['verify', 'pull'], pin=f'{RELEASES}:{own}@{DIGEST}', release={'revision': own})
 
     def test_a_release_older_than_the_database_is_refused(self):
         everything = ['verify', 'pull', 'ledger']
@@ -150,7 +156,7 @@ class ReleasePinTests(unittest.TestCase):
         return remote
 
     def test_pinning_opens_a_pull_request_that_changes_one_line(self):
-        for pinned, target, title, change in ((self.first, self.second, 'Release ', 'Second change'),
+        for pinned, target, title, change in ((self.first, self.second, 'Release ', "Merged into the application's `main`"),
                                               (self.second, self.first, 'Go back to ', 'This removes from production')):
             with self.subTest(title=title):
                 remote = self.remote(pinned)
@@ -160,12 +166,15 @@ class ReleasePinTests(unittest.TestCase):
                 options = dict(zip(request[2::2], request[3::2]))
                 self.assertEqual((request[:2], options['--base'], options['--title']), (['pr', 'create'], 'release', title + target[:12]))
                 self.assertIn(change, options['--body'])
-                self.assertIn('Second change', options['--body'])
+                # A bare #7 would link to a pull request of this repository.
+                self.assertIn(f'- twhAuto/autonomous_battlefield@{self.second[:7]}', options['--body'])
+                self.assertIn(' Merge pull request twhAuto/autonomous_battlefield#7 from game/change', options['--body'])
                 diff = self.git('diff', '--numstat', 'release', options['--head'], cwd=remote)
                 self.assertEqual(diff, '1\t1\trelease')
                 self.assertEqual(self.git('rev-parse', options['--head'] + '^', cwd=remote), self.git('rev-parse', 'release', cwd=remote))
                 self.assertEqual(self.git('show', options['--head'] + ':release', cwd=remote), f'{RELEASES}:{target}@{DIGEST}')
-                self.assertEqual(self.git('status', '--porcelain'), '', 'the working tree is untouched')
+                for checkout in (self.project, self.application):
+                    self.assertEqual(self.git('status', '--porcelain', cwd=checkout), '', 'no working tree is touched')
                 shutil.rmtree(remote)
                 shutil.rmtree(self.tmp / 'work')
                 self.git('remote', 'remove', 'origin')
@@ -182,6 +191,47 @@ class ReleasePinTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(calls, [])
         self.assertEqual(self.git('branch', '--list', 'pin/*', cwd=remote), '')
+
+    def test_pinning_needs_a_checkout_of_the_application(self):
+        self.remote(self.first)
+        for directory in ('', 'relative/path', str(self.tmp / 'missing')):
+            with self.subTest(directory=directory):
+                result, calls = self.run_script(self.project / PIN, f'{RELEASES}:{self.second}@{DIGEST}', BATTLEFIELD_APPLICATION_DIR=directory)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('BATTLEFIELD_APPLICATION_DIR', result.stderr)
+                self.assertEqual(calls, [])
+
+    def checkout(self, *arguments):
+        """Run the checkout for a job whose workspace knows the remote's branches, as Jenkins leaves it."""
+        self.git('fetch', '--quiet', 'origin', '+refs/heads/*:refs/remotes/origin/*')
+        directory = self.tmp / 'job' / 'application'
+        shutil.rmtree(directory, ignore_errors=True)
+        result, _ = self.run_script(self.project / CHECKOUT, *arguments, BATTLEFIELD_APPLICATION_DIR=str(directory))
+        return result, directory
+
+    def test_a_job_reads_the_application_at_the_pinned_release(self):
+        self.remote(self.first)
+        for arguments, revision in ((('pinned',), self.first), (('main',), self.second)):
+            result, directory = self.checkout(*arguments)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(self.git('rev-parse', 'HEAD', cwd=directory), revision)
+            self.assertIn(revision, result.stdout)
+            # Deployment compares the images' source label with this address.
+            self.assertEqual(self.git('config', '--get', 'remote.origin.url', cwd=directory), APPLICATION_URL)
+        for arguments in ((), ('release',), ('pinned', 'main')):
+            self.assertEqual(self.checkout(*arguments)[0].returncode, 2)
+
+    def test_a_job_stops_when_the_pin_names_no_release_of_main(self):
+        for pinned, reason in (('main', 'no valid pin'), (self.git('rev-parse', 'HEAD'), "not in the history of the application's main")):
+            with self.subTest(reason=reason):
+                remote = self.remote(pinned)
+                result, directory = self.checkout('pinned')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(reason, result.stderr)
+                self.assertNotIn('Files of the application', result.stdout)
+                shutil.rmtree(remote)
+                shutil.rmtree(self.tmp / 'work')
+                self.git('remote', 'remove', 'origin')
 
 
 class DeliveryPipelineTests(unittest.TestCase):
@@ -216,21 +266,28 @@ class DeliveryPipelineTests(unittest.TestCase):
         self.assertTrue(guard < checkout < rollout < first)
 
     def test_nothing_is_deployed_before_the_release_is_checked(self):
-        order = self.positions('check-release.py artifacts/pin/release artifacts/release.env', 'git checkout --quiet --detach "$RELEASE_REVISION"',
+        order = self.positions('checkout-application.sh main', 'check-release.py artifacts/pin/release artifacts/release.env',
+                               'git -C "$BATTLEFIELD_APPLICATION_DIR" checkout --quiet --detach "$RELEASE_REVISION"',
                                'capture-rollback-images.sh', './scripts/cd/deploy.sh "$RELEASE_REVISION"', './scripts/cd/smoke-test.sh',
                                'rollback-on-failed-verification.sh', "stage('Runtime assurance')", 'production-recovery.sh record "$RELEASE_REVISION"',
                                'cli-worker.py verify', 'observability.py verify')
         self.assertEqual(order, sorted(order))
 
-    def test_monitoring_is_only_checked_and_with_the_files_of_main(self):
+    def test_only_the_application_moves_to_the_release(self):
+        self.assertEqual(re.findall(r'git [^\n]*checkout [^\n]*', self.pipeline),
+                         ['git -C "$BATTLEFIELD_APPLICATION_DIR" checkout --quiet --detach "$RELEASE_REVISION"\''])
+        self.positions('env.INFRA_REVISION = checkout(scm: scm, poll: false, changelog: false).GIT_COMMIT',
+                       'deployed by infra ${env.INFRA_REVISION}"')
+        for script in ('scripts/perf/run-k6.sh', 'scripts/security/zap-baseline.sh'):
+            self.assertIn(f'"$BATTLEFIELD_APPLICATION_DIR/{script}"', self.pipeline)
+
+    def test_monitoring_is_only_checked(self):
         # Whatever release is pinned, a delivery selects every component except monitoring.
         self.assertIn("DEPLOY_COMPONENTS = 'infrastructure,backend,frontend,gateway,network-policy'", self.pipeline)
         self.assertIn("SMOKE_TEST_OBSERVABILITY = '0'", self.pipeline)
         stage = self.pipeline[self.pipeline.index("stage('Monitoring check')"):]
-        order = [stage.index(text) for text in ("catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE')",
-                 'git checkout --quiet --detach "$MAIN_REVISION"', 'observability.py verify')]
+        order = [stage.index(text) for text in ("catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE')", 'observability.py verify')]
         self.assertEqual(order, sorted(order))
-        self.assertIn('env.MAIN_REVISION = checkout(scm: scm, poll: false, changelog: false).GIT_COMMIT', self.pipeline)
 
 
 if __name__ == '__main__':
