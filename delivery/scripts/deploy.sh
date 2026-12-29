@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Deployment entry point for a registered Kubernetes environment. Resolves selected components
-# and delegates rollout, validation, and cleanup to cd/lib/kubernetes-deployment.sh.
+# and delegates rollout, validation, and cleanup to delivery/lib/kubernetes-deployment.sh.
 
 set -Eeuo pipefail
 

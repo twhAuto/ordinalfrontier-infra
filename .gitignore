@@ -1,12 +1,12 @@
 artifacts/
-# Private inputs and credentials belong outside the checkout. These catch a stray copy.
+# Private inputs and credentials belong outside the checkout. These catch a stray copy in any folder.
 .env
 .env.*
 !.env.example
-delivery/supply-chain/cosign.key
-services/infrastructure/*.env
-environments/**/*.env
-environments/**/kubeconfig
+*.env
+!scripts/ci/tool-versions.env
+kubeconfig
+cosign.key
 
 __pycache__/
 *.py[cod]

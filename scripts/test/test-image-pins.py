@@ -29,7 +29,7 @@ class ImagePinReportTests(unittest.TestCase):
         self.versions = self.root / 'scripts/ci/tool-versions.env'
         self.versions.parent.mkdir()
         self.versions.write_text(f'KIND_VERSION=v0.32.0\nCOSIGN_IMAGE=ghcr.io/sigstore/cosign:v3@{PINNED}\n')
-        self.manifest = self.root / 'environments/local/grafana.yaml'
+        self.manifest = self.root / 'services/observability/grafana/deployment.yaml'
         self.manifest.parent.mkdir(parents=True)
         self.manifest.write_text(f'        - image: "grafana/grafana:13@{PINNED}"\n          image: application-backend:dev\n')
         bin_dir = self.root / 'bin'
@@ -60,7 +60,7 @@ class ImagePinReportTests(unittest.TestCase):
         result = self.run_check({'ghcr.io/sigstore/cosign:v3': PINNED, 'grafana/grafana:13': MOVED})
         self.assertEqual(result.returncode, 1)
         self.assertIn('CURRENT    scripts/ci/tool-versions.env:2 ghcr.io/sigstore/cosign:v3', result.stdout)
-        self.assertIn(f'STALE      environments/local/grafana.yaml:1 grafana/grafana:13 pinned {PINNED}, tag now {MOVED}',
+        self.assertIn(f'STALE      services/observability/grafana/deployment.yaml:1 grafana/grafana:13 pinned {PINNED}, tag now {MOVED}',
                       result.stdout)
 
     def test_unresolvable_tag_fails(self):

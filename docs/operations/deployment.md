@@ -162,8 +162,9 @@ Kustomize is included in `kubectl`. Infrastructure staging uses Python 3 with
 PyYAML to [resolve model profiles](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/configuration.md#configuration-sources).
 Most stages combine files of both repositories, and the infrastructure stage also needs
 private secret files, so they do not render directly from a checkout. To review a change,
-run `./scripts/test/test-kind-deployment.sh`, which stages and renders them with stand-ins
-for the secrets.
+run `./scripts/ci/render-security-manifests.sh` with `BATTLEFIELD_APPLICATION_DIR` set as for
+the [checks](../../README.md#checks). It prints the manifests of both environments, with
+stand-ins for the secrets.
 
 Application delivery uses Kustomize, not an application Helm chart; keep changes in
 the owning base or overlay and validate their rendered manifests. The optional
@@ -218,11 +219,8 @@ component retains its currently deployed tag. Because the local Deployments use
 `imagePullPolicy: IfNotPresent`, Kubernetes uses commit-addressed images loaded
 into the `kind` node rather than an external registry.
 
-`delivery/scripts` contains the cluster setup, deploy, rollback, and smoke-test commands.
-`deploy.sh` is the public deployment orchestrator. Its internal functions live in
-`delivery/lib/kubernetes-deployment.sh`, while `delivery/lib/deployment-components.sh`
-provides the component-selection rules. Files under `delivery/lib` are libraries and are not
-intended to be run directly.
+The [tooling guide](../developer/tooling-guide.md#delivery-code) describes the scripts and
+libraries behind these commands.
 
 ## Verified registry delivery
 
