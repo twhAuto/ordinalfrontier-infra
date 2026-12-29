@@ -12,7 +12,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[2]
 STATE = Path.home() / 'storage-test.json'
 TARGET = Path('/srv/battlefield-data')
-HELPER = ROOT / 'infra/ansible/roles/data_storage/files/storage.py'
+HELPER = ROOT / 'foundation/ansible/roles/data_storage/files/storage.py'
 
 
 def run(*args, **kwargs):
@@ -28,17 +28,17 @@ def assert_fails(*args, text):
 
 
 def role(action, data_uuid):
-    tools = run(str(ROOT / 'scripts/infra/server.sh'), 'tools')
+    tools = run(str(ROOT / 'foundation/scripts/server.sh'), 'tools')
     play = Path.home() / 'storage-play.yml'
     play.write_text(json.dumps([{'hosts': 'localhost', 'become': True, 'gather_facts': False,
         'vars': {'bootstrap_action': action, 'bootstrap_operator': 'rehearsal',
                  'bootstrap_data_uuid': data_uuid, 'bootstrap_data_mount': str(TARGET)},
-        'tasks': [{'ansible.builtin.import_role': {'name': str(ROOT / 'infra/ansible/roles/data_storage'), 'tasks_from': 'preflight'}},
-                  {'ansible.builtin.import_role': {'name': str(ROOT / 'infra/ansible/roles/data_storage')}}]}]))
+        'tasks': [{'ansible.builtin.import_role': {'name': str(ROOT / 'foundation/ansible/roles/data_storage'), 'tasks_from': 'preflight'}},
+                  {'ansible.builtin.import_role': {'name': str(ROOT / 'foundation/ansible/roles/data_storage')}}]}]))
     command = [tools + '/ansible-playbook', '-i', 'localhost,', '-c', 'local', str(play)]
     if action == 'plan':
         command.append('--check')
-    env = dict(os.environ, ANSIBLE_CONFIG=str(ROOT / 'infra/ansible/ansible.cfg'))
+    env = dict(os.environ, ANSIBLE_CONFIG=str(ROOT / 'foundation/ansible/ansible.cfg'))
     output = run(*command, env=env)
     print(output, flush=True)
     return output

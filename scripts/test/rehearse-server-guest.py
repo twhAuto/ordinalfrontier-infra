@@ -95,7 +95,7 @@ def interruption_callback(directory):
 
 
 def bootstrap(action, label, interrupt=False, changed=None, expected_failure=None):
-    command = [str(ROOT / 'scripts/infra/server.sh'), action, '--local',
+    command = [str(ROOT / 'foundation/scripts/server.sh'), action, '--local',
                '--inventory', str(PRIVATE / 'inventory.json')]
     if action in ('plan', 'apply', 'seal'):
         command += ['--vault', str(PRIVATE / 'inputs.vault'),
@@ -158,7 +158,7 @@ def before_reboot():
     EVIDENCE.mkdir(mode=0o700)
     (PRIVATE / 'secret').write_text('synthetic-' + secrets.token_hex(32) + '\n')
     (PRIVATE / 'password').write_text(secrets.token_hex(32) + '\n')
-    run(str(ROOT / 'scripts/infra/server.sh'), 'init', '--local', '--host', '127.0.0.1',
+    run(str(ROOT / 'foundation/scripts/server.sh'), 'init', '--local', '--host', '127.0.0.1',
         '--user', 'rehearsal', '--identity-file', '/dev/null', '--inventory', str(PRIVATE / 'inventory.json'))
     (PRIVATE / 'inputs.json').write_text(json.dumps({'rehearsal_secret': {'source': 'controller', 'path': str(PRIVATE / 'secret')}}))
     run('sudo', '-n', 'python3', '-c', "from pathlib import Path; Path('/etc/bf-unmanaged-rehearsal').write_text('preserve this unrelated configuration\\n')")

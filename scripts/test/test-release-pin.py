@@ -14,7 +14,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-CHECK, PIN, CHECKOUT = 'scripts/cd/check-release.py', 'scripts/cd/pin-release.sh', 'scripts/ci/checkout-application.sh'
+CHECK, PIN, CHECKOUT = 'delivery/scripts/check-release.py', 'delivery/scripts/pin-release.sh', 'delivery/scripts/checkout-application.sh'
 APPLICATION_URL = 'https://github.com/twhAuto/autonomous_battlefield.git'
 RELEASES = 'registry.example/test/release'
 DIGEST, EARLIER = ('sha256:' + letter * 64 for letter in 'ab')
@@ -40,13 +40,13 @@ class ReleasePinTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.tmp = Path(directory.name)
         self.project = self.tmp / 'project with spaces'
-        for name in (CHECK, PIN, CHECKOUT, 'scripts/lib/release_file.py', 'scripts/lib/application-files.sh', 'scripts/ci/tool-versions.env'):
+        for name in (CHECK, PIN, CHECKOUT, 'delivery/lib/release_file.py', 'delivery/lib/application-files.sh', 'scripts/ci/tool-versions.env'):
             target = self.project / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, target)
         (self.tmp / 'bin').mkdir()
         for path, text in ((self.tmp / 'bin/docker', DOCKER), (self.tmp / 'bin/gh', GH),
-                           (self.project / 'scripts/cd/production-recovery.sh', LEDGER)):
+                           (self.project / 'delivery/scripts/production-recovery.sh', LEDGER)):
             path.write_text(text)
             path.chmod(0o755)
         (self.tmp / 'cosign.pub').write_text('fixture key')
@@ -236,7 +236,7 @@ class ReleasePinTests(unittest.TestCase):
 
 class DeliveryPipelineTests(unittest.TestCase):
     def setUp(self):
-        self.pipeline = (ROOT / 'infra/jenkins/Jenkinsfile.delivery').read_text()
+        self.pipeline = (ROOT / 'services/jenkins/Jenkinsfile.delivery').read_text()
 
     def positions(self, *texts):
         for text in texts:
@@ -268,7 +268,7 @@ class DeliveryPipelineTests(unittest.TestCase):
     def test_nothing_is_deployed_before_the_release_is_checked(self):
         order = self.positions('checkout-application.sh main', 'check-release.py artifacts/pin/release artifacts/release.env',
                                'git -C "$BATTLEFIELD_APPLICATION_DIR" checkout --quiet --detach "$RELEASE_REVISION"',
-                               'capture-rollback-images.sh', './scripts/cd/deploy.sh "$RELEASE_REVISION"', './scripts/cd/smoke-test.sh',
+                               'capture-rollback-images.sh', './delivery/scripts/deploy.sh "$RELEASE_REVISION"', './delivery/scripts/smoke-test.sh',
                                'rollback-on-failed-verification.sh', "stage('Runtime assurance')", 'production-recovery.sh record "$RELEASE_REVISION"',
                                'cli-worker.py verify', 'observability.py verify')
         self.assertEqual(order, sorted(order))
@@ -278,7 +278,7 @@ class DeliveryPipelineTests(unittest.TestCase):
                          ['git -C "$BATTLEFIELD_APPLICATION_DIR" checkout --quiet --detach "$RELEASE_REVISION"\''])
         self.positions('env.INFRA_REVISION = checkout(scm: scm, poll: false, changelog: false).GIT_COMMIT',
                        'deployed by infra ${env.INFRA_REVISION}"')
-        self.positions('./scripts/ops/load-test.sh', './scripts/ops/security-scan.sh')
+        self.positions('./delivery/scripts/load-test.sh', './delivery/scripts/security-scan.sh')
 
     def test_monitoring_is_only_checked(self):
         # Whatever release is pinned, a delivery selects every component except monitoring.

@@ -1,7 +1,7 @@
 # Application deployment
 
 Application delivery uses `deploy.sh`, `rollback.sh` and `smoke-test.sh` in
-`scripts/cd/`. The registered environment's driver selects the manifests and
+`delivery/scripts/`. The registered environment's driver selects the manifests and
 cluster checks: production runs on K3s, and development on Kind. This page explains
 delivery and production setup; the linked guides own the other procedures.
 
@@ -51,7 +51,7 @@ and a digest-pinned `BF_TUNNEL_IMAGE` to production `deployment.env`.
 Install this application's tunnel credential JSON at that relative path.
 Validate application configuration and tunnel rendering without public activation:
 ```bash
-./scripts/ops/prepare-limited-production.sh
+./delivery/scripts/prepare-limited-production.sh
 ```
 
 The Jenkins delivery job uses verified registry image digests and the production
@@ -67,7 +67,7 @@ child policy-installation commands can repeat environment identity checks.
 
 Tunnel activation is a separate, explicit operation:
 ```bash
-./scripts/cd/deploy-tunnel.sh
+./delivery/scripts/deploy-tunnel.sh
 ```
 It validates production settings, generates resources temporarily, updates the
 tunnel Secret, and rolls the connector only when its config, credentials, or image
@@ -108,14 +108,9 @@ Application manifests use Kustomize. Both environments build on one shared base,
 neither builds on the other:
 
 ```text
-infra/deploy/
-├── base/
+This repository
+├── services/
 │   ├── infrastructure/     Namespace, PostgreSQL and staged Secrets
-│   ├── migration/          One-shot schema migration Job
-│   ├── application/        Workloads, Services, Ingress, HPA, and PDBs
-│   ├── application-monitoring/  The application's alert rules and dashboards
-│   ├── application-route/  The application's hostname route
-│   ├── application-settings/  The application's non-secret settings
 │   ├── observability/      Composed metrics and logging backends
 │   │   ├── prometheus/     Metrics collection
 │   │   ├── kube-state-metrics/  Namespaced Kubernetes object state
@@ -127,10 +122,22 @@ infra/deploy/
 │   │   └── collector-rbac/ Collector access to application pod metadata
 │   ├── logging-collector/  Node log collector and isolated namespace
 │   └── gateway/            Envoy Gateway with the monitoring routes
-└── overlays/
+└── environments/
     ├── local/              Kind: storage classes and sizes, no Ingress
-    └── k3s/                Production K3s: retained storage, no Ingress
+    └── production/         K3s: retained storage, no Ingress
+
+The game: infra/deploy/
+├── base/
+│   ├── migration/          One-shot schema migration Job
+│   ├── application/        Workloads, Services, Ingress, HPA, and PDBs
+│   ├── application-monitoring/  The application's alert rules and dashboards
+│   ├── application-route/  The application's hostname route
+│   └── application-settings/  The application's non-secret settings
+└── overlays/local/         Kind: its migration and application stages
 ```
+
+Before rendering, a deployment copies both parts into one temporary folder, each at its own
+path, and moves the game's local stages into `environments/local`.
 
 Each overlay has one folder per deployment stage, even where it changes nothing. A
 value that differs between environments belongs in both overlays, not in the base.
@@ -153,19 +160,10 @@ AWS column below describes the intended mapping, not a verified deployment.
 
 Kustomize is included in `kubectl`. Infrastructure staging uses Python 3 with
 PyYAML to [resolve model profiles](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/configuration.md#configuration-sources).
-Render each stage before applying it when reviewing a change. The infrastructure overlay requires staged private
-secret files and cannot render directly from a clean checkout. Use
-`./scripts/test/test-kind-deployment.sh` for disposable render fixtures; deployment
-stages registered secret inputs into a temporary copy of the base. The remaining overlays
-can be rendered without credentials:
-
-```bash
-kubectl kustomize infra/deploy/overlays/local/migration
-kubectl kustomize infra/deploy/overlays/local/application
-kubectl kustomize infra/deploy/overlays/local/observability
-kubectl kustomize infra/deploy/overlays/local/logging-collector
-kubectl kustomize infra/deploy/overlays/local/gateway
-```
+Most stages combine files of both repositories, and the infrastructure stage also needs
+private secret files, so they do not render directly from a checkout. To review a change,
+run `./scripts/test/test-kind-deployment.sh`, which stages and renders them with stand-ins
+for the secrets.
 
 Application delivery uses Kustomize, not an application Helm chart; keep changes in
 the owning base or overlay and validate their rendered manifests. The optional
@@ -214,17 +212,17 @@ Every nonempty production deployment reconciles ingress policies before applicat
 explicit `network-policy` selection performs that reconciliation without application
 rollouts. The tunnel itself is activated separately.
 
-`scripts/cd/deploy.sh` composes temporary Kustomize overlays with the selected
+`delivery/scripts/deploy.sh` composes temporary Kustomize overlays with the selected
 backend and frontend tags, leaving the tracked portable manifests unchanged. An unchanged
 component retains its currently deployed tag. Because the local Deployments use
 `imagePullPolicy: IfNotPresent`, Kubernetes uses commit-addressed images loaded
 into the `kind` node rather than an external registry.
 
-`scripts/cd` contains the cluster setup, deploy, rollback, and smoke-test commands.
-`scripts/cd/deploy.sh` is the public deployment
-orchestrator. Its internal functions live in `scripts/cd/lib/kubernetes-deployment.sh`, while
-`scripts/lib/deployment-components.sh` provides the component-selection rules. Files under either `lib` directory are sourced libraries
-and are not intended to be run directly.
+`delivery/scripts` contains the cluster setup, deploy, rollback, and smoke-test commands.
+`deploy.sh` is the public deployment orchestrator. Its internal functions live in
+`delivery/lib/kubernetes-deployment.sh`, while `delivery/lib/deployment-components.sh`
+provides the component-selection rules. Files under `delivery/lib` are libraries and are not
+intended to be run directly.
 
 ## Verified registry delivery
 
@@ -237,7 +235,7 @@ Registry-backed delivery uses full digest inputs:
 DEPLOY_ENV=production IMAGE_SOURCE=registry \
 BACKEND_IMAGE_REF='ghcr.io/twh09/autonomous-battlefield-backend@sha256:…' \
 FRONTEND_IMAGE_REF='ghcr.io/twh09/autonomous-battlefield-frontend@sha256:…' \
-./scripts/cd/deploy.sh
+./delivery/scripts/deploy.sh
 ```
 
 The admission policy derives its repository patterns from the same
@@ -319,7 +317,7 @@ Unsigned Kind development through `IMAGE_SOURCE=local` is not promotion evidence
 
 ## Moving the deployment to AWS
 
-The [AWS reference environment](../../infra/aws/README.md) owns provisioning,
+The [AWS reference environment](../../foundation/aws/README.md) owns provisioning,
 account prerequisites and production-readiness limits. Reuse tested images and
 base resources; follow [AWS promotion limits](jenkins.md#aws-promotion-limits)
 when copying verified GHCR images and their OCI referrers to ECR.

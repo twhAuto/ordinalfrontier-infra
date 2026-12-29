@@ -9,7 +9,7 @@ for suite in image-pins k3s-delivery k3s-delivery-rehearsal production-checks ai
   python3 "${project_dir}/scripts/test/test-${suite}.py"
 done
 # The pinned Ansible Python brings the PyYAML that this suite needs.
-"$("${project_dir}/scripts/infra/server.sh" tools)/python" "${project_dir}/scripts/test/test-repository-rules.py"
+"$("${project_dir}/foundation/scripts/server.sh" tools)/python" "${project_dir}/scripts/test/test-repository-rules.py"
 node --test "${project_dir}/scripts/test/prometheus-targets.test.cjs"
 
 bash "${project_dir}/scripts/test/test-server-bootstrap.sh"

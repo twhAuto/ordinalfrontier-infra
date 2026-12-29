@@ -18,9 +18,10 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 PINNED = re.compile(r'[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}')
 IMAGE = re.compile(r'''^(?:[A-Z0-9_]+_IMAGE=|[ -]*image:[ ]+)["']?([^\s"']*)''', re.M)
-AUTOMATION = re.compile(r'scripts/(?!test/|review/)|infra/(?:ansible|jenkins)/')
+AUTOMATION = re.compile(r'scripts/(?!test/|review/)|(?:foundation|services|delivery)/')
 # Whole words, also inside names such as MANAGED_PLAYERS. The CLIs that this repository installs
-# are programs, so "claude" alone is not a model. "Scenario" is the word for a load test.
+# are programs, so "claude" alone is not a model. "Scenario" is the word for a load test, and
+# nftables calls its own configuration a ruleset.
 GAME_WORD = re.compile(r'''(?<![a-z])(?:players?|testers?|battles?|factions?|rulesets?
                            |sonnet|opus|haiku|fable|(?:gpt|gemini)-\d[\w.-]*)(?![a-z])''', re.I | re.X)
 
@@ -76,8 +77,8 @@ class RuleTests(unittest.TestCase):
 
     def test_automation_names_no_model_role_or_game_part(self):
         text = "MANAGED_PLAYERS, '/v1/battles', 'gpt-6-sol', 'Sonnet', 'claude', replayers opusculum"
-        self.assertEqual(['battles', 'gpt-6-sol', 'players', 'sonnet'], game_words('scripts/infra/a.py', text))
-        self.assertEqual([], game_words('scripts/test/a.py', text) + game_words('infra/deploy/a.yaml', text))
+        self.assertEqual(['battles', 'gpt-6-sol', 'players', 'sonnet'], game_words('services/scripts/a.py', text))
+        self.assertEqual([], game_words('scripts/test/a.py', text) + game_words('environments/local/a.yaml', text))
 
     def test_a_container_declares_a_port_once(self):
         health = {'name': 'health', 'containerPort': 13133}
@@ -92,12 +93,13 @@ class RuleTests(unittest.TestCase):
 class RepositoryTests(unittest.TestCase):
     def test_images_are_pinned(self):
         # Images of the application are replaced with signed digests when it is deployed.
-        files = tracked('scripts/ci/tool-versions.env', 'infra/deploy/*.yaml', 'infra/deploy/*.yml')
+        files = tracked('scripts/ci/tool-versions.env', *(f'{folder}/*.{ending}' for folder in ('delivery', 'environments', 'services')
+                                                          for ending in ('yaml', 'yml')))
         self.assertGreater(len(files), 10)
         self.assertEqual([], [(path, image) for path in files for image in unpinned((ROOT / path).read_text())])
 
     def test_automation_works_for_any_application(self):
-        files = [path for path in tracked('scripts', 'infra/ansible', 'infra/jenkins') if not path.endswith('.md')]
+        files = [path for path in tracked('scripts', 'foundation', 'services', 'delivery') if not path.endswith(('.md', '.nft'))]
         self.assertGreater(len(files), 50)
         self.assertEqual([], [(path, word) for path in files
                               for word in game_words(path, (ROOT / path).read_text(errors='ignore'))])
@@ -105,7 +107,7 @@ class RepositoryTests(unittest.TestCase):
     def test_rendered_workloads_declare_each_port_once(self):
         with tempfile.TemporaryDirectory(prefix='bf-ports-') as directory:
             # The same staging as a delivery, which adds the application's folders.
-            subprocess.run(['bash', '-ec', 'project_dir="$1"; source "$1/scripts/lib/application-files.sh"; stage_manifests "$2"',
+            subprocess.run(['bash', '-ec', 'project_dir="$1"; source "$1/delivery/lib/application-files.sh"; stage_manifests "$2"',
                             'stage', str(ROOT), directory], check=True)
             rendered = 0
             for path in sorted(Path(directory).rglob('kustomization.yaml')):

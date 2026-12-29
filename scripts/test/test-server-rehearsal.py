@@ -21,7 +21,7 @@ def module(name, relative):
     return result
 
 
-host = module('rehearsal_host', 'scripts/infra/rehearse-server.py')
+host = module('rehearsal_host', 'foundation/scripts/rehearse-server.py')
 guest = module('rehearsal_guest', 'scripts/test/rehearse-server-guest.py')
 
 
@@ -29,10 +29,11 @@ class RehearsalTests(unittest.TestCase):
     def test_documented_rehearsal_clis_start_without_import_shadowing(self):
         environment = {k: v for k, v in os.environ.items() if k not in ('PYTHONPATH', 'PYTHONSAFEPATH')}
         with tempfile.TemporaryDirectory() as directory:
-            for name in ('server', 'vm', 'k3s', 'k3s-delivery', 'cli-vm'):
+            for name in ('foundation/scripts/rehearse-server', 'foundation/scripts/rehearse-vm', 'foundation/scripts/rehearse-k3s',
+                         'foundation/scripts/rehearse-cli-vm', 'delivery/scripts/rehearse-k3s-delivery'):
                 with self.subTest(entry_point=name):
                     result = subprocess.run(
-                        [sys.executable, str(ROOT / f'scripts/infra/rehearse-{name}.py'), '--help'],
+                        [sys.executable, str(ROOT / f'{name}.py'), '--help'],
                         cwd=directory, env=environment, capture_output=True, text=True, timeout=20)
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertIn('--image', result.stdout)

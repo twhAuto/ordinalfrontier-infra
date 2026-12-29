@@ -19,13 +19,13 @@ class RetentionReportTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name) / 'checkout'
-        self.script = self.root / 'scripts/ops/ghcr-retention-report.sh'
+        self.script = self.root / 'delivery/scripts/ghcr-retention-report.sh'
         self.script.parent.mkdir(parents=True)
-        shutil.copy2(ROOT / 'scripts/ops/ghcr-retention-report.sh', self.script)
-        self.k3s = self.root / 'scripts/infra/k3s-config.py'
-        self.k3s.parent.mkdir()
+        shutil.copy2(ROOT / 'delivery/scripts/ghcr-retention-report.sh', self.script)
+        self.k3s = self.root / 'foundation/scripts/k3s-config.py'
+        self.k3s.parent.mkdir(parents=True)
         self.k3s.write_text(f"PRIVATE_IMAGE = 'example/backend@{LOGIN_TEST}'\n")
-        library = self.root / 'scripts/lib/deployment-environment.sh'
+        library = self.root / 'delivery/lib/deployment-environment.sh'
         library.parent.mkdir()
         # Cluster identity admission is covered by test-deployment-environment.sh.
         library.write_text('battlefield_env_preflight() { :; }\n')

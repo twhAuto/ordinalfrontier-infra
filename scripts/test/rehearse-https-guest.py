@@ -11,7 +11,7 @@ import shutil
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location('https_runtime', ROOT/'scripts/infra/https-runtime.py')
+spec = importlib.util.spec_from_file_location('https_runtime', ROOT/'foundation/scripts/https-runtime.py')
 r = importlib.util.module_from_spec(spec); spec.loader.exec_module(r)
 
 
@@ -32,8 +32,8 @@ def main():
         inputs.write_text(json.dumps({'action':action,'request':request,'report':str(output),'review_id':review}))
         inventory=evidence/'inventory.json'
         inventory.write_text(json.dumps({'all':{'children':{'bootstrap':{'hosts':{'fixture':{'ansible_connection':'local','ansible_python_interpreter':'/usr/bin/python3','ansible_become':False}}}}}}))
-        command=[args.ansible,'-i',str(inventory),str(ROOT/'infra/ansible/https.yml'),'-e',json.dumps({'https_runtime':str(ROOT/'scripts/infra/https-runtime.py'),'https_inputs_file':str(inputs)})]
-        result=subprocess.run(command,env=dict(os.environ,ANSIBLE_CONFIG=str(ROOT/'infra/ansible/ansible.cfg')),capture_output=True,text=True)
+        command=[args.ansible,'-i',str(inventory),str(ROOT/'foundation/ansible/https.yml'),'-e',json.dumps({'https_runtime':str(ROOT/'foundation/scripts/https-runtime.py'),'https_inputs_file':str(inputs)})]
+        result=subprocess.run(command,env=dict(os.environ,ANSIBLE_CONFIG=str(ROOT/'foundation/ansible/ansible.cfg')),capture_output=True,text=True)
         (evidence/(name+'.log')).write_text(result.stdout+result.stderr)
         assert result.returncode==0, 'Ansible '+name+' failed; see private fixture log'
         assert request['config']['root_private_key'] not in result.stdout+result.stderr

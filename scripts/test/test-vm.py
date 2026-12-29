@@ -26,10 +26,10 @@ def load(name, filename):
     return module
 
 
-vm = load('vm_test', 'scripts/infra/vm.py')
-recovery = load('vm_recovery_test', 'scripts/infra/vm-state.py')
-seed = load('vm_seed_test', 'scripts/infra/seed-platform.py')
-rehearsal = load('vm_rehearsal_test', 'scripts/infra/rehearse-vm.py')
+vm = load('vm_test', 'foundation/scripts/vm.py')
+recovery = load('vm_recovery_test', 'foundation/scripts/vm-state.py')
+seed = load('vm_seed_test', 'services/scripts/seed-platform.py')
+rehearsal = load('vm_rehearsal_test', 'foundation/scripts/rehearse-vm.py')
 policy = vm.policy
 
 
@@ -43,7 +43,7 @@ def plan(*resources):
 
 class VMTests(unittest.TestCase):
     def test_configuration_rejects_wrong_types_and_public_or_overlapping_networks(self):
-        config = json.loads((ROOT / 'infra/libvirt/vm.json').read_text())
+        config = json.loads((ROOT / 'foundation/libvirt/vm.json').read_text())
         self.assertEqual(policy.config(config), config)
         for changes in ({'cpus': True}, {'memory_mib': 1}, {'network_cidr': '8.8.8.0/24', 'guest_ip': '8.8.8.10'},
                         {'guest_ip': '192.168.234.10'}, {'mac': 'command;exec'}, {'extra': True}):
@@ -293,7 +293,7 @@ class VMTests(unittest.TestCase):
                     instance.virsh.assert_called_with('domstate', identity)
 
     def test_recovery_validates_all_live_identities_before_writing(self):
-        config = json.loads((ROOT/'infra/libvirt/vm.json').read_text())
+        config = json.loads((ROOT/'foundation/libvirt/vm.json').read_text())
         inventory = {'machine_id': 'a'*32, 'user': 'operator', 'data_uuid': 'b'*36, 'data_mount': '/srv/test-data'}
         attributes = {'id': '/srv/test-data/libvirt/images/battlefield-k3s-data.qcow2', 'name': 'battlefield-k3s-data.qcow2'}
         payload = {'schema': 1, 'owner': inventory, 'config': config, 'key': 'synthetic-key',
@@ -373,7 +373,7 @@ class VMTests(unittest.TestCase):
         for name in ('cli', 'observability'):
             with self.subTest(job=name):
                 job = ET.fromstring(seed.job_xml(name))
-                self.assertEqual(job.findtext('definition/scriptPath'), 'infra/jenkins/Jenkinsfile.' + name)
+                self.assertEqual(job.findtext('definition/scriptPath'), 'services/jenkins/Jenkinsfile.' + name)
                 self.assertEqual(job.findtext('definition/scm/branches/hudson.plugins.git.BranchSpec/name'), '*/main')
                 self.assertEqual([item.text for item in job.iter('string')], ['verify', 'plan', 'apply'])
                 self.assertEqual(job.find('triggers').findall('*'), [])
@@ -386,7 +386,7 @@ class VMTests(unittest.TestCase):
             # A full checkout of the pipeline file is polled too, so main would start deliveries.
             self.assertEqual(job.findtext('definition/lightweight'), str(name == 'delivery').lower(), name)
         job = ET.fromstring(seed.job_xml('delivery'))
-        self.assertEqual(job.findtext('definition/scriptPath'), 'infra/jenkins/Jenkinsfile.delivery')
+        self.assertEqual(job.findtext('definition/scriptPath'), 'services/jenkins/Jenkinsfile.delivery')
         self.assertEqual(job.findtext('definition/scm/branches/hudson.plugins.git.BranchSpec/name'), '*/main')
         self.assertEqual(job.find('properties').findall('hudson.model.ParametersDefinitionProperty'), [])
 
@@ -404,23 +404,23 @@ class VMTests(unittest.TestCase):
     def test_load_job_offers_the_settings_its_pipeline_declares(self):
         job = ET.fromstring(seed.job_xml('load'))
         offered = {item.findtext('name'): item.findtext('defaultValue') for item in job.iter('hudson.model.StringParameterDefinition')}
-        pipeline = (ROOT/'infra/jenkins/Jenkinsfile.load').read_text()
+        pipeline = (ROOT/'services/jenkins/Jenkinsfile.load').read_text()
         self.assertEqual(offered, dict(re.findall(r"string\(name: '([^']+)', defaultValue: '([^']+)'", pipeline)))
-        self.assertEqual(job.findtext('definition/scriptPath'), 'infra/jenkins/Jenkinsfile.load')
+        self.assertEqual(job.findtext('definition/scriptPath'), 'services/jenkins/Jenkinsfile.load')
         self.assertEqual(job.findtext('definition/scm/branches/hudson.plugins.git.BranchSpec/name'), '*/main')
 
     def test_load_waits_for_a_delivery_and_binds_nothing_before_the_trusted_checkout(self):
-        pipeline = (ROOT/'infra/jenkins/Jenkinsfile.load').read_text()
+        pipeline = (ROOT/'services/jenkins/Jenkinsfile.load').read_text()
         order = [pipeline.index(text) for text in ("lock(resource: 'battlefield-production-platform')", 'timeout(',
                  "env.JOB_NAME != 'battlefield-platform/load' || env.CHANGE_ID", 'checkout scm', "credentials('battlefield-production-")]
         self.assertEqual(order, sorted(order))
 
     def test_vm_job_uses_trusted_main_and_explicit_replacement_default(self):
         job = ET.fromstring(seed.job_xml('vm'))
-        self.assertEqual(job.findtext('definition/scriptPath'), 'infra/jenkins/Jenkinsfile.vm')
+        self.assertEqual(job.findtext('definition/scriptPath'), 'services/jenkins/Jenkinsfile.vm')
         self.assertEqual(job.findtext('.//hudson.plugins.git.BranchSpec/name'), '*/main')
         self.assertEqual(job.findtext('.//hudson.model.BooleanParameterDefinition/defaultValue'), 'false')
-        pipeline = (ROOT/'infra/jenkins/Jenkinsfile.vm').read_text()
+        pipeline = (ROOT/'services/jenkins/Jenkinsfile.vm').read_text()
         self.assertIn("lock(resource: 'battlefield-production-platform')", pipeline)
         self.assertIn("submitter: 'whtan'", pipeline)
         self.assertNotIn("credentialsId: 'host-inputs'", pipeline)

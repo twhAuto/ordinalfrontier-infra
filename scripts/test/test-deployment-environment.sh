@@ -37,16 +37,15 @@ if [[ "$1 $2" == 'get kubeconfig' ]]; then echo fixture; fi
     clean = {k:v for k,v in os.environ.items() if not k.startswith(('BF_', 'BATTLEFIELD_', 'DEPLOY_', 'KUBERNETES_', 'KIND_', 'DOCKER_', 'SMOKE_TEST_')) and k not in ['KUBECONFIG','IMAGE_SOURCE','ENFORCE_SUPPLY_CHAIN_POLICY','TARGET_URL','ZAP_TARGET_URL']}
     clean.update(PATH=str(bins)+':'+os.environ['PATH'], BATTLEFIELD_ENV_FILE=str(config), TEST_LOG=str(log),
                  BATTLEFIELD_APPLICATION_DIR=application_dir)
-    helper = root/'scripts/lib/deployment-environment.sh'
+    helper = root/'delivery/lib/deployment-environment.sh'
     check = ['bash','-c', 'source "$1"; battlefield_env_preflight', '_', str(helper)]
     # Run production wrappers against a fixture whose lock resolves only this temp directory.
     fixture=tmp/'project'
-    shutil.copytree(root/'scripts/cd',fixture/'scripts/cd')
-    shutil.copytree(root/'scripts/lib',fixture/'scripts/lib')
-    (fixture/'scripts/infra').mkdir()
-    (fixture/'scripts/infra/operation-lock.py').write_text(
+    shutil.copytree(root/'delivery',fixture/'delivery')
+    (fixture/'foundation/scripts').mkdir(parents=True)
+    (fixture/'foundation/scripts/operation-lock.py').write_text(
         'import pathlib,runpy\npathlib.Path.home=lambda:pathlib.Path('+repr(str(tmp))+')\n'
-        'runpy.run_path('+repr(str(root/'scripts/infra/operation-lock.py'))+',run_name="__main__")\n')
+        'runpy.run_path('+repr(str(root/'foundation/scripts/operation-lock.py'))+',run_name="__main__")\n')
     count=0
     def run(args=check, ok=True, no_mutation=False, error=None, **env):
         global count
@@ -80,13 +79,13 @@ if [[ "$1 $2" == 'get kubeconfig' ]]; then echo fixture; fi
     for refused in [dict(BATTLEFIELD_APPLICATION_FILE=str(tmp/'unbound.env')),dict(BATTLEFIELD_APPLICATION_FILE='bound.env'),
                     dict(BATTLEFIELD_APPLICATION_FILE=str(bound),BATTLEFIELD_SECRET_FILE=str(tmp/'.env'))]:
         run(ok=False,no_mutation=True,DEPLOY_ENV='production',**refused)
-    run(['bash',str(fixture/'scripts/cd/rollback.sh'),'a'*40,'b'*40],ok=False,no_mutation=True,DEPLOY_ENV='production',error='requires both exact image digests')
-    run(['bash',str(fixture/'scripts/cd/rollback.sh'),'ghcr.io/test/backend@sha256:'+'a'*64,'ghcr.io/test/frontend@sha256:'+'b'*64],
+    run(['bash',str(fixture/'delivery/scripts/rollback.sh'),'a'*40,'b'*40],ok=False,no_mutation=True,DEPLOY_ENV='production',error='requires both exact image digests')
+    run(['bash',str(fixture/'delivery/scripts/rollback.sh'),'ghcr.io/test/backend@sha256:'+'a'*64,'ghcr.io/test/frontend@sha256:'+'b'*64],
         ok=False,no_mutation=True,DEPLOY_ENV='production',error='has not been attested as Access-compatible',GHCR_USER='test',GHCR_TOKEN='dummy',COSIGN_PUBLIC_KEY_FILE=str(kube),VERIFY_ARTIFACT_DIR=str(tmp/'verification'))
     profile();run(['bash','-c','source "$1"; battlefield_env_load && battlefield_env_verify_docker','_',str(helper)],ok=False,no_mutation=True,TEST_DOCKER_STATUS='1')
     # Setup refuses re-registration; it must never silently replace the pinned UID.
-    run(['bash',str(root/'scripts/cd/setup-environment.sh'),'dev'],ok=False,no_mutation=True,BATTLEFIELD_CONFIG_DIR=str(tmp))
-    library=root/'scripts/cd/lib/kubernetes-deployment.sh'
+    run(['bash',str(root/'delivery/scripts/setup-environment.sh'),'dev'],ok=False,no_mutation=True,BATTLEFIELD_CONFIG_DIR=str(tmp))
+    library=root/'delivery/lib/kubernetes-deployment.sh'
     # Missing production configuration must fail, never fall back to live Secrets.
     missing=['bash','-ec', r'''source "$1"
 project_dir="$3"; DEPLOY_ENV=production; namespace=battlefield; ai_secret_file=/missing
@@ -101,7 +100,7 @@ cluster_deploy_rollback_application
 ''','_',str(library)]
     run(rollback,ok=False,no_mutation=True)
     # A fresh forwarded replica has no HTTP series, even after Gateway traffic.
-    smoke=(root/'scripts/cd/smoke-test.sh').read_text()
+    smoke=(root/'delivery/scripts/smoke-test.sh').read_text()
     metrics_check=smoke[smoke.index('# Gateway traffic may reach'):smoke.index('\n}\n', smoke.index('# Gateway traffic may reach'))]
     harness=r'''
 set -Eeuo pipefail

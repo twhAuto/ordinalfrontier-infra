@@ -4,8 +4,8 @@
 set -Eeuo pipefail
 
 project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-# shellcheck source=scripts/lib/deployment-components.sh
-source "${project_dir}/scripts/lib/deployment-components.sh"
+# shellcheck source=delivery/lib/deployment-components.sh
+source "${project_dir}/delivery/lib/deployment-components.sh"
 
 deployment_components_select "backend" test
 if ! deployment_component_selected backend \

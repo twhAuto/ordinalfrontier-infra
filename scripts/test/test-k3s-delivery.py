@@ -34,14 +34,14 @@ class DeliveryTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.directory = Path(self.tmp.name)
         self.project = self.directory / 'project'
-        for name in ('scripts', 'infra/k3s', 'infra/deploy'):
+        for name in ('scripts', 'foundation', 'services', 'delivery', 'environments'):
             shutil.copytree(ROOT / name, self.project / name, ignore=shutil.ignore_patterns('__pycache__'))
         self.application = self.directory / 'application'
         self.separate_application()
         # Use the real interprocess lock, scoped to the disposable controller home.
-        lock = self.project / 'scripts/infra/operation-lock.py'
+        lock = self.project / 'foundation/scripts/operation-lock.py'
         lock.write_text('import pathlib,runpy\npathlib.Path.home=lambda:pathlib.Path(' + repr(str(self.directory)) + ')\n'
-                        'runpy.run_path(' + repr(str(ROOT / 'scripts/infra/operation-lock.py')) + ',run_name="__main__")\n')
+                        'runpy.run_path(' + repr(str(ROOT / 'foundation/scripts/operation-lock.py')) + ',run_name="__main__")\n')
         self.profile = self.directory / 'deployment.env'
         self.kubeconfig = self.directory / 'kubeconfig'
         self.kubeconfig.touch()
@@ -81,7 +81,7 @@ elif args[0] == 'login':
 elif args[0] != 'logout':
     raise SystemExit('K3s requires no Docker cluster operations')
 ''')
-        pins = json.loads((ROOT / 'infra/k3s/pins.json').read_text())
+        pins = json.loads((ROOT / 'foundation/k3s/pins.json').read_text())
         self.command('kubectl', '''
 text=' '.join(args)
 if 'get namespace kube-system' in text: print(os.environ.get('LIVE_UID','uid'))
@@ -149,7 +149,7 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
     def separate_application(self):
         """Keep the application's files in a checkout of their own, so that delivery finds them only there."""
         manifests = subprocess.run(['bash', '-c', 'source "$1"; printf "%s\n" "${application_manifests[@]}"', '_',
-                                    str(ROOT / 'scripts/lib/application-files.sh')],
+                                    str(ROOT / 'delivery/lib/application-files.sh')],
                                    env=os.environ | {'BATTLEFIELD_APPLICATION_DIR': str(APPLICATION)},
                                    check=True, capture_output=True, text=True).stdout.split()
         for name in (*manifests, 'backend/settings'):
@@ -169,7 +169,7 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
 
     def run_script(self, name, *args, ok=True, **settings):
         self.log.write_text('')
-        result=subprocess.run(['bash',str(self.project/'scripts/cd'/name),*args], env=self.env|settings,
+        result=subprocess.run(['bash',str(self.project/'delivery/scripts'/name),*args], env=self.env|settings,
                               capture_output=True,text=True,timeout=45)
         self.assertEqual(result.returncode==0,ok,(result.stdout,result.stderr))
         self.calls=[json.loads(line) for line in self.log.read_text().splitlines()]
@@ -216,9 +216,9 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
                 self.assertFalse(any('apply' in c for c in self.calls))
 
     def run_monitoring(self, action, *args, locked=True, **settings):
-        script=str(self.project/'scripts/cd/observability.sh')
+        script=str(self.project/'services/scripts/observability.sh')
         command=[script,action,*args]
-        if locked: command=['python3',str(self.project/'scripts/infra/operation-lock.py'),'--',*command]
+        if locked: command=['python3',str(self.project/'foundation/scripts/operation-lock.py'),'--',*command]
         self.log.write_text('')
         result=subprocess.run(command,env=self.env|settings,capture_output=True,text=True,timeout=45)
         self.calls=[json.loads(line) for line in self.log.read_text().splitlines()]
@@ -240,7 +240,7 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
         for part in ('observability','logging-collector'):
             # What a plan compares is what a rollout applies.
             self.assertEqual((rendered/(part+'.yaml')).read_text(),(self.directory/(part+'.yaml')).read_text())
-        self.assertEqual((rendered/'kibana-setup.yaml').read_text(),(ROOT/'infra/deploy/base/observability/kibana/setup-job.yaml').read_text())
+        self.assertEqual((rendered/'kibana-setup.yaml').read_text(),(ROOT/'services/observability/kibana/setup-job.yaml').read_text())
         manifest=(self.directory/'observability.yaml').read_text()
         self.assertIn('storageClassName: battlefield-retained',manifest)
         self.assertIn('insecure_skip_verify: false',manifest)
@@ -262,7 +262,7 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
         self.assertTrue(all(c[1:3]==['--context','battlefield-dev'] for c in self.calls if c[0]=='kubectl' and 'apply' in c))
 
     def test_repeated_rollout_leaves_kibana_and_its_setup_alone(self):
-        setup=hashlib.sha256((ROOT/'infra/deploy/base/observability/kibana/setup-job.yaml').read_bytes()).hexdigest()
+        setup=hashlib.sha256((ROOT/'services/observability/kibana/setup-job.yaml').read_bytes()).hexdigest()
         for record,needs in (('','restart'),('store-a '+setup,'unchanged'),('store-b '+setup,'restart')):
             with self.subTest(record=record):
                 self.assertEqual(self.run_monitoring('kibana-needs',locked=False,KIBANA_RECORD=record).stdout,needs+'\n')
@@ -275,7 +275,7 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
                 self.assertEqual(any('kibana-setup=store-a '+setup in c for c in calls),restarted)
 
     def test_collector_declares_the_health_port_its_probes_use(self):
-        manifest=(ROOT/'infra/deploy/base/observability/otel-collector/deployment.yaml').read_text()
+        manifest=(ROOT/'services/observability/otel-collector/deployment.yaml').read_text()
         self.assertIn('port: health',manifest)
         self.assertIn('{name: health, containerPort: 13133}',manifest)
 

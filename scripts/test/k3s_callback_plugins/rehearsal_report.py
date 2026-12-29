@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 
-spec = importlib.util.spec_from_file_location('report', Path(__file__).resolve().parents[3] / 'infra/ansible/callback_plugins/battlefield_report.py')
+spec = importlib.util.spec_from_file_location('report', Path(__file__).resolve().parents[3] / 'foundation/ansible/callback_plugins/battlefield_report.py')
 report = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(report)
 

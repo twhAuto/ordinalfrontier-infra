@@ -47,7 +47,7 @@ umask 077
 private_dir="$HOME/.config/autonomous-battlefield/server"
 revision="$(git rev-parse origin/main)"
 stamp="$(date +%Y%m%dT%H%M%S)"
-python3 scripts/infra/cli-vm.py plan --mode adopt --revision "$revision" \
+python3 foundation/scripts/cli-vm.py plan --mode adopt --revision "$revision" \
   --report "$private_dir/cli-vm-$stamp-plan.json"
 ```
 
@@ -63,10 +63,10 @@ A plan writes only a root-owned review receipt and its operator report.
 After reviewing, apply that exact plan within 30 minutes:
 
 ```bash
-python3 scripts/infra/cli-vm.py apply --mode adopt --revision "$revision" \
+python3 foundation/scripts/cli-vm.py apply --mode adopt --revision "$revision" \
   --review "$private_dir/cli-vm-$stamp-plan.json" \
   --report "$private_dir/cli-vm-$stamp-apply.json"
-python3 scripts/infra/cli-vm.py verify --mode adopt --revision "$revision" \
+python3 foundation/scripts/cli-vm.py verify --mode adopt --revision "$revision" \
   --report "$private_dir/cli-vm-$stamp-verify.json"
 ```
 
@@ -82,7 +82,7 @@ investigation.
 For a **clean replacement host only**, use `--mode create` for all three commands.
 Creation refuses any existing matching domain, network, filter, disk directory or
 connection state. It downloads the checksum-pinned Ubuntu 24.04 image declared in
-`infra/ansible/rehearsal-image.json`, makes a standalone qcow2 disk, creates the
+`foundation/ansible/rehearsal-image.json`, makes a standalone qcow2 disk, creates the
 same isolated network/filter and enables VM/network autostart. The domain explicitly
 selects the `pc` machine family; unexpected device normalization is rejected. It installs no
 worker binary or provider login and makes no outbound guest package downloads.
@@ -154,7 +154,7 @@ The [infrastructure suite](../../README.md#checks) includes the offline layout, 
 handoff tests plus Ansible syntax checks. The opt-in disposable lifecycle test is:
 
 ```bash
-python3 scripts/infra/rehearse-cli-vm.py \
+python3 foundation/scripts/rehearse-cli-vm.py \
   --image /private/pinned-ubuntu-26.04.img \
   --evidence-dir /private/new-cli-vm-evidence
 ```

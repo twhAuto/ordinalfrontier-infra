@@ -20,10 +20,10 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location('server_bootstrap', ROOT / 'scripts/infra/server.py')
+spec = importlib.util.spec_from_file_location('server_bootstrap', ROOT / 'foundation/scripts/server.py')
 bootstrap = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bootstrap)
-inspect_spec = importlib.util.spec_from_file_location('host_inspection', ROOT / 'scripts/infra/inspect-host.py')
+inspect_spec = importlib.util.spec_from_file_location('host_inspection', ROOT / 'foundation/scripts/inspect-host.py')
 host_inspection = importlib.util.module_from_spec(inspect_spec)
 inspect_spec.loader.exec_module(host_inspection)
 
@@ -233,7 +233,7 @@ class BootstrapTests(unittest.TestCase):
         self.assertNotIn('ANSIBLE_DEBUG', env)
         self.assertNotIn('ANSIBLE_LOG_PATH', env)
         self.assertNotIn('PYTHONPATH', env)
-        self.assertEqual(env['ANSIBLE_CONFIG'], str(ROOT / 'infra/ansible/ansible.cfg'))
+        self.assertEqual(env['ANSIBLE_CONFIG'], str(ROOT / 'foundation/ansible/ansible.cfg'))
 
     def test_ca_installation_cannot_publish_private_key_material(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -292,7 +292,7 @@ class AnsibleInputTests(unittest.TestCase):
 
     def run_play(self, *flags):
         env = bootstrap.clean_ansible_env()
-        env['ANSIBLE_ROLES_PATH'] = str(ROOT / 'infra/ansible/roles')
+        env['ANSIBLE_ROLES_PATH'] = str(ROOT / 'foundation/ansible/roles')
         result = subprocess.run([str(self.binary / 'ansible-playbook'), '-i', 'localhost,', str(self.playbook),
                                  '-e', 'ansible_python_interpreter=' + sys.executable,
                                  '--vault-password-file', str(self.password), *flags],
@@ -302,7 +302,7 @@ class AnsibleInputTests(unittest.TestCase):
         return result
 
     def test_real_virtualization_guard_accepts_standard_and_rejects_hwe_profiles(self):
-        guard = ROOT / 'infra/ansible/roles/foundation/tasks/virtualization-preflight.yml'
+        guard = ROOT / 'foundation/ansible/roles/foundation/tasks/virtualization-preflight.yml'
         profiles = [({'qemu-system-x86': [], 'libvirt-daemon-system': [], 'linux-generic-hwe-24.04': []}, True),
                     ({'qemu-system-x86-hwe': []}, False), ({'libvirt-daemon-system-hwe': []}, False),
                     ({'qemu-system-x86-hwe-26.04': []}, False)]
@@ -340,7 +340,7 @@ with m.operation_lock.acquire() as fd:
         # Reproduce an ignored SIGINT inherited from a background Jenkins launcher.
         launcher = ('import os,signal,sys; signal.signal(signal.SIGINT,signal.SIG_IGN); '
                     'os.execv(sys.executable,[sys.executable,*sys.argv[1:]])')
-        command = [sys.executable, '-c', launcher, '-c', code, str(ROOT / 'scripts/infra/server.py'),
+        command = [sys.executable, '-c', launcher, '-c', code, str(ROOT / 'foundation/scripts/server.py'),
                    str(self.directory), str(self.binary / 'ansible-playbook'), '-i', 'localhost,', str(self.playbook),
                    '-e', 'ansible_python_interpreter=' + sys.executable]
         with guest.interruption_callback(self.directory / 'callback_plugins'), \

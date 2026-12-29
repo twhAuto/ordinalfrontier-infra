@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location('delivery_rehearsal', ROOT/'scripts/infra/rehearse-k3s-delivery.py')
+spec = importlib.util.spec_from_file_location('delivery_rehearsal', ROOT/'delivery/scripts/rehearse-k3s-delivery.py')
 rehearsal = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(rehearsal)
 OLD = {'backend': 'ghcr.io/test/backend@sha256:'+'a'*64,
@@ -122,7 +122,7 @@ class RehearsalTests(unittest.TestCase):
             with patch.object(rehearsal.subprocess, 'run', side_effect=outputs[:1]) as run:
                 self.assertEqual(rehearsal.inspect_delivery({}, evidence, 'deployments'), {'deployments': snapshot['deployments']})
             query = calls[-1].args[0][-1]
-            recovery_script = (ROOT/'scripts/cd/production-recovery.sh').read_text()
+            recovery_script = (ROOT/'delivery/scripts/production-recovery.sh').read_text()
             recovery_query = re.search(r'"(SELECT COALESCE[^\n]+;)"', recovery_script).group(1)
             self.assertEqual(query, recovery_query)
             self.assertIn('battlefield-postgres-0', calls[-1].args[0])
@@ -178,7 +178,7 @@ class RehearsalTests(unittest.TestCase):
             self.assertEqual(deploy.kwargs['BACKEND_IMAGE_REVISION'], release['backend_revision'])
             self.assertEqual(deploy.kwargs['FRONTEND_IMAGE_REVISION'], release['frontend_revision'])
         self.assertEqual((deploys[1].kwargs['BACKEND_IMAGE_REF'], deploys[1].kwargs['FRONTEND_IMAGE_REF']), ('', ''))
-        self.assertEqual(command.call_args_list[-1].args, ('scripts/cd/rollback.sh', OLD['backend'], OLD['frontend']))
+        self.assertEqual(command.call_args_list[-1].args, ('delivery/scripts/rollback.sh', OLD['backend'], OLD['frontend']))
         # Each release is delivered with its own files.
         self.assertEqual([c.args[0] for c in self.selected.call_args_list], [OLD['revision']] * 2 + [NEW['revision']] * 2)
 

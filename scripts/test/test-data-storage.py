@@ -11,10 +11,10 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location('storage', ROOT / 'infra/ansible/roles/data_storage/files/storage.py')
+SPEC = importlib.util.spec_from_file_location('storage', ROOT / 'foundation/ansible/roles/data_storage/files/storage.py')
 storage = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(storage)
-BOOT = importlib.util.spec_from_file_location('bootstrap', ROOT / 'scripts/infra/server.py')
+BOOT = importlib.util.spec_from_file_location('bootstrap', ROOT / 'foundation/scripts/server.py')
 bootstrap = importlib.util.module_from_spec(BOOT)
 BOOT.loader.exec_module(bootstrap)
 UUID = 'a1111111-b222-c333-d444-e55555555555'
@@ -166,7 +166,7 @@ class StorageTests(unittest.TestCase):
             storage.reconcile(UUID, TARGET, 'operator', 'guard')
 
     def test_hook_scopes_events_and_preserves_xml_filter_output(self):
-        template = (ROOT / 'infra/ansible/roles/data_storage/templates/k3s-storage-hook.j2').read_text()
+        template = (ROOT / 'foundation/ansible/roles/data_storage/templates/k3s-storage-hook.j2').read_text()
         # Substitute a failing guard, verifying unrelated guests/events don't invoke it.
         lines = [line if 'exec /usr/bin/python3' not in line else '    exit 42' for line in template.splitlines()]
         with tempfile.TemporaryDirectory() as directory:

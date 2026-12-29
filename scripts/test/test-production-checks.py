@@ -19,7 +19,7 @@ import urllib.request
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 APPLICATION = Path(os.environ.get('BATTLEFIELD_APPLICATION_DIR') or ROOT)
-spec = importlib.util.spec_from_file_location('capture', ROOT / 'scripts/ops/capture-scan-traffic.py')
+spec = importlib.util.spec_from_file_location('capture', ROOT / 'delivery/scripts/capture-scan-traffic.py')
 capture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(capture)
 
@@ -48,7 +48,7 @@ print(base64.b64encode(value.encode()).decode())
 
 def application_value(name):
     """One value of application-files.sh, as the scripts read it."""
-    return subprocess.run(['bash', '-c', f'source "$1"; printf "%s\\n" "${{{name}[@]}}"', '-', str(ROOT / 'scripts/lib/application-files.sh')],
+    return subprocess.run(['bash', '-c', f'source "$1"; printf "%s\\n" "${{{name}[@]}}"', '-', str(ROOT / 'delivery/lib/application-files.sh')],
                           env={**os.environ, 'BATTLEFIELD_APPLICATION_DIR': str(APPLICATION)}, capture_output=True, text=True, check=True).stdout.split()
 
 
@@ -58,9 +58,9 @@ class LauncherCase(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.tmp = Path(temporary.name)
         self.project = self.tmp / 'project with spaces'
-        for folder in ('ops', 'lib', 'ci'):
-            shutil.copytree(ROOT / 'scripts' / folder, self.project / 'scripts' / folder, ignore=shutil.ignore_patterns('__pycache__'))
-        (self.project / 'scripts/lib/deployment-environment.sh').write_text('battlefield_env_preflight() { :; }\n')
+        for folder in ('delivery', 'scripts/ci'):
+            shutil.copytree(ROOT / folder, self.project / folder, ignore=shutil.ignore_patterns('__pycache__'))
+        (self.project / 'delivery/lib/deployment-environment.sh').write_text('battlefield_env_preflight() { :; }\n')
         # The checkout holds nothing but the scenario, so another file of the application would be missed.
         self.scenario = self.tmp / 'application' / application_value('application_load_scenario')[0]
         self.scenario.parent.mkdir(parents=True)
@@ -86,7 +86,7 @@ class LauncherCase(unittest.TestCase):
     def launch(self, script, **env):
         log = self.tmp / 'docker.json'
         log.unlink(missing_ok=True)
-        result = subprocess.run(['bash', str(self.project / 'scripts/ops' / script)], env=self.env | env, capture_output=True, text=True)
+        result = subprocess.run(['bash', str(self.project / 'delivery/scripts' / script)], env=self.env | env, capture_output=True, text=True)
         return result, json.loads(log.read_text()) if log.exists() else None
 
     def refused(self, script, message, **env):
@@ -147,7 +147,7 @@ class ScanTests(LauncherCase):
     def setUp(self):
         super().setUp()
         # The capture is tested below; here it only leaves its files.
-        (self.project / 'scripts/ops/capture-scan-traffic.py').write_text(
+        (self.project / 'delivery/scripts/capture-scan-traffic.py').write_text(
             'import json, sys\nfrom pathlib import Path\n'
             'for name in ("plan.yaml", "coverage.json"):\n    Path(sys.argv[1], name).write_text(json.dumps(sys.argv[2:]))\n')
         self.reports = self.project / 'artifacts/security/zap'

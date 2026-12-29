@@ -15,8 +15,8 @@ stack from this repository and check it:
 
 ```bash
 export DEPLOY_ENV=dev BATTLEFIELD_APPLICATION_DIR=/absolute/path/to/autonomous_battlefield
-./scripts/cd/observability.sh rollout
-./scripts/cd/smoke-test.sh monitoring
+./services/scripts/observability.sh rollout
+./delivery/scripts/smoke-test.sh monitoring
 ```
 
 `BATTLEFIELD_APPLICATION_DIR` names a checkout of the game, which owns its dashboards and
@@ -225,7 +225,7 @@ added by hand is neither reported nor removed, and an object deleted from the
 manifests stays until you delete it in the cluster.
 
 To change a version, change the image tag and digest in
-`infra/deploy/base/observability` or `infra/deploy/base/logging-collector`, release it to
+`services/observability` or `services/logging-collector`, release it to
 `main` and run **apply**. Elasticsearch and Kibana need the same version, and
 Elasticsearch cannot open data that a newer version stored; a plan that breaks either
 rule is refused. Before an Elasticsearch upgrade, read its release notes, because the
@@ -235,7 +235,7 @@ From a clean checkout of `origin/main` on the host, the registered operator can 
 same operation without Jenkins:
 
 ```bash
-python3 scripts/infra/observability.py verify --report /tmp/observability-verify.json
+python3 services/scripts/observability.py verify --report /tmp/observability-verify.json
 ```
 
 `plan` and `apply` also take `--revision` with the full commit, and `--receipt` with a
@@ -320,7 +320,7 @@ Kind path: collect the current public serving certificates through the trusted
 Docker daemon, after environment and cluster UID validation:
 
 ```bash
-./scripts/ops/export-kind-kubelet-ca.sh
+./services/scripts/export-kind-kubelet-ca.sh
 ```
 
 The helper reads only `/var/lib/kubelet/pki/kubelet.crt` from the registered Kind

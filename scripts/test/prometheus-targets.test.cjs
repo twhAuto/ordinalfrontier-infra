@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
-const {healthy} = require('../lib/prometheus-targets.cjs');
+const {healthy} = require('../../delivery/lib/prometheus-targets.cjs');
 test('require all current API replicas, correct pod IPs and fresh scrape results', () => {
   const now = Date.now();
   const deployment = {metadata:{generation:3}, spec:{replicas:2}, status:{observedGeneration:3,updatedReplicas:2,readyReplicas:2}};

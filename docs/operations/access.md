@@ -62,7 +62,7 @@ If API scrape targets go unhealthy after a policy change, fix the policy:
 increasing the smoke timeout cannot fix blocked ingress.
 
 Production deployments reconcile these policies before the application rollout.
-For a policy-only change, run `./scripts/cd/reconcile-network-policies.sh`; it reads
+For a policy-only change, run `./delivery/scripts/reconcile-network-policies.sh`; it reads
 no tunnel credentials and does not restart the connector. Policy-only source
 changes select the `network-policy` component, so no images are rebuilt.
 
@@ -72,7 +72,7 @@ verified NetworkPolicy enforcement.
 ### Verify exposure
 
 1. From the production server checkout, run
-   `./scripts/ops/prepare-limited-production.sh`. It checks the registered cluster
+   `./delivery/scripts/prepare-limited-production.sh`. It checks the registered cluster
    UID, the shared application schema, Cloudflare roles, the tunnel credential's
    UUID and permissions, and the pinned image. It renders into a temporary
    directory, changes nothing, and never obtains login tokens.
@@ -102,9 +102,9 @@ the registered host; see [production setup](deployment.md#production-setup) for 
    tunnel-specific credentials, not an account-wide API token.
 3. Configure independent worker and MCP capability secrets in `.env`. Keep provider
    and CLI availability false until each is intentionally enabled and verified.
-4. Run `./scripts/ops/prepare-limited-production.sh`, then start the
+4. Run `./delivery/scripts/prepare-limited-production.sh`, then start the
    [delivery job](jenkins.md#production-delivery). Configuration changes need no database reset.
-5. To activate or update the tunnel, run `./scripts/cd/deploy-tunnel.sh`. It
+5. To activate or update the tunnel, run `./delivery/scripts/deploy-tunnel.sh`. It
    renders manifests in private temporary storage and applies the tunnel Secret and
    resources. Configuration and credential checksums roll the connector only when
    its inputs change.
@@ -196,8 +196,8 @@ To enable guests:
    ```
 
    Both are set together and must differ from the game's audience and origin.
-4. Run `./scripts/ops/prepare-limited-production.sh`, then the
-   [delivery job](jenkins.md#production-delivery), then `./scripts/cd/deploy-tunnel.sh`, which
+4. Run `./delivery/scripts/prepare-limited-production.sh`, then the
+   [delivery job](jenkins.md#production-delivery), then `./delivery/scripts/deploy-tunnel.sh`, which
    renders the guest hostname's routes with the guest audience.
 5. Verify from a private window: any email can sign in at the guest hostname with a
    code and sees the **Guest access · View only** banner; a request that changes
@@ -297,13 +297,13 @@ the platform-readiness checks, so `stop` still works while an unrelated controll
 is unhealthy. Without `DEPLOY_ENV`, it uses the shell's current kubectl context.
 
 ```bash
-scripts/ops/ai-policy.sh status
-scripts/ops/ai-policy.sh stop
-scripts/ops/ai-policy.sh usage
+delivery/scripts/ai-policy.sh status
+delivery/scripts/ai-policy.sh stop
+delivery/scripts/ai-policy.sh usage
 # Only after diagnosing the cause:
-scripts/ops/ai-policy.sh start
+delivery/scripts/ai-policy.sh start
 # Match the CLI workers' combined slots (1–8):
-scripts/ops/ai-policy.sh cli-slots 4
+delivery/scripts/ai-policy.sh cli-slots 4
 ```
 
 `stop` blocks new background-generation admissions and new model claims, and new
@@ -357,7 +357,7 @@ enrolled.
 5. On the `battlefield-platform` folder's **Credentials** page in Jenkins, create or
    update the Secret file credential `battlefield-production-access-service-token` with
    that file, then delete the local copy.
-6. Run `./scripts/ops/prepare-limited-production.sh`, then start
+6. Run `./delivery/scripts/prepare-limited-production.sh`, then start
    `battlefield-platform/delivery` so the client ID reaches `battlefield-auth` and the
    API restarts. Jenkins validates the file against `.env` before rollout, so a
    format, identity or expiry problem stops it early; a Cloudflare policy or
@@ -442,7 +442,7 @@ A failed key download is retried after one second, doubling to 30 seconds, and e
 token that needs the keys meanwhile reports that failure code. An API pod that has
 never loaded the keys is unready and logs `access_keys_load_failed` with the same
 codes. To count recent reasons per pod without other log fields, run
-`./scripts/cd/report-auth-failures.sh` with the registered environment's `DEPLOY_ENV`.
+`./delivery/scripts/report-auth-failures.sh` with the registered environment's `DEPLOY_ENV`.
 
 API containers have a read-only root filesystem; do not copy diagnostic binaries
 into `/tmp` or weaken that setting.

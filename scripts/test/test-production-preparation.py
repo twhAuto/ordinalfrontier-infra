@@ -11,7 +11,7 @@ import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location('prep', ROOT/'scripts/ops/prepare-limited-production.py')
+spec = importlib.util.spec_from_file_location('prep', ROOT/'delivery/scripts/prepare-limited-production.py')
 prep = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(prep)
 

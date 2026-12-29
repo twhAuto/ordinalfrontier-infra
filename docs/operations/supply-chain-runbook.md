@@ -24,7 +24,7 @@ verification layout.
 
 ### Run a retention inventory
 
-Run `scripts/ops/ghcr-retention-report.sh` with a
+Run `delivery/scripts/ghcr-retention-report.sh` with a
 registered deployment environment and `GH_TOKEN` carrying `read:packages` access.
 The shared environment resolver verifies the selected cluster. The script writes
 package-version inventories and the protected digests (running, rollback, and the
@@ -49,11 +49,11 @@ decision; the report is advisory, not an automated retention policy.
 
 ## Image pins
 
-CI tool images and the images in the `infra/deploy` Kubernetes manifests are pinned by
+CI tool images and the images in this repository's Kubernetes manifests are pinned by
 digest, as `name:tag@sha256:<digest>`. A moved upstream tag, or an image retagged in the
 shared Jenkins agent's Docker cache by another build, therefore cannot change what they run.
 The tool images include Cosign and Crane, which receive registry credentials. Images that the
-Langfuse Helm chart selects (`infra/deploy/langfuse/values.yaml`) are referenced by tag and
+Langfuse Helm chart selects (`services/langfuse/values.yaml`) are referenced by tag and
 are not covered. The kind cluster applies Kyverno's release manifest only when its SHA-256
 matches `KYVERNO_INSTALL_SHA256` in `scripts/ci/tool-versions.env`.
 
@@ -101,7 +101,7 @@ missing or invalid evidence.
 
 Jenkins records the previous backend/frontend digest pair before rollout.
 Application rollout or smoke-test failure can restore that verified pair with
-`scripts/cd/rollback.sh`; database migrations are not reversed. See
+`delivery/scripts/rollback.sh`; database migrations are not reversed. See
 [Jenkins production delivery](jenkins.md#production-delivery).
 
 A lost registered cluster requires explicit recovery. The

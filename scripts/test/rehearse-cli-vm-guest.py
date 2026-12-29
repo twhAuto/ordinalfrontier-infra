@@ -29,7 +29,7 @@ def virsh(*args):
 
 def operation(action, label, mode='create', review=None, failure=False, reason=None):
     output = EVIDENCE / (label + '-' + action + '.json')
-    command = ['python3', str(ROOT / 'scripts/infra/cli-vm.py'), action, '--mode', mode,
+    command = ['python3', str(ROOT / 'foundation/scripts/cli-vm.py'), action, '--mode', mode,
                '--revision', run('git', '-C', ROOT, 'rev-parse', 'HEAD'),
                '--inventory', str(PRIVATE / 'inventory.json'), '--cli-config', str(PRIVATE / 'cli.json'),
                '--report', str(output)]

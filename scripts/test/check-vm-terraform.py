@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location('vm_tools_check', ROOT / 'scripts/infra/vm-tools.py')
+spec = importlib.util.spec_from_file_location('vm_tools_check', ROOT / 'foundation/scripts/vm-tools.py')
 tools = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tools)
 os.umask(0o077)
@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory(prefix='bf-terraform-check-') as temp:
     env = {k: v for k, v in os.environ.items() if not k.startswith(('TF_', 'LIBVIRT_'))}
     env.update(TF_DATA_DIR=str(directory / 'provider'), TF_CLI_CONFIG_FILE=str(directory / 'terraform.rc'),
                TF_IN_AUTOMATION='1', TF_INPUT='0')
-    command = [str(binary), '-chdir=' + str(ROOT / 'infra/libvirt')]
+    command = [str(binary), '-chdir=' + str(ROOT / 'foundation/libvirt')]
     # Reproduce the long TMPDIR inherited from Jenkins without weakening its
     # workspace isolation. The shared launcher must provide short private IPC.
     long_tmp = directory / ('jenkins-workspace-' * 7) / 'tmp'

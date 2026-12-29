@@ -27,7 +27,7 @@ def load(name, path):
     return module
 
 
-worker = load('cli_worker', ROOT / 'scripts/infra/cli-worker.py')
+worker = load('cli_worker', ROOT / 'foundation/scripts/cli-worker.py')
 
 
 def healthy(**overrides):
@@ -67,10 +67,10 @@ class SecretTests(unittest.TestCase):
     def test_bound_application_file_replaces_the_profile_default(self):
         bound = self.env('BATTLEFIELD_AGENT_SECRET=' + SECRET + '\n')
         with mock.patch.dict(os.environ, {'BATTLEFIELD_APPLICATION_FILE': str(bound)}):
-            self.assertEqual(load('cli_worker_bound', ROOT / 'scripts/infra/cli-worker.py').production_worker_secret(), SECRET)
+            self.assertEqual(load('cli_worker_bound', ROOT / 'foundation/scripts/cli-worker.py').production_worker_secret(), SECRET)
         with mock.patch.dict(os.environ, {'BATTLEFIELD_CLI_HOME': '/operator'}):
             os.environ.pop('BATTLEFIELD_APPLICATION_FILE', None)
-            self.assertEqual(load('cli_worker_profile', ROOT / 'scripts/infra/cli-worker.py').PRODUCTION_ENV,
+            self.assertEqual(load('cli_worker_profile', ROOT / 'foundation/scripts/cli-worker.py').PRODUCTION_ENV,
                              Path('/operator/.config/autonomous-battlefield/production/.env'))
 
     def test_rejects_missing_short_placeholder_retired_and_duplicate_values(self):
@@ -88,7 +88,7 @@ class SecretTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             worker.with_worker_secret('BATTLEFIELD_ENV=production\n', SECRET)
         try:
-            plugin = load('cli_filter', ROOT / 'infra/ansible/filter_plugins/cli_bootstrap.py')
+            plugin = load('cli_filter', ROOT / 'foundation/ansible/filter_plugins/cli_bootstrap.py')
         except ModuleNotFoundError:
             self.skipTest('Ansible is not installed; the bootstrap filter is covered by test-server-bootstrap.sh')
         self.assertEqual(plugin.with_worker_secret(environment, SECRET), updated)

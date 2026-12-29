@@ -26,7 +26,7 @@ def load(name, path):
 
 
 fixture = load('foundation_fixture', ROOT / 'scripts/test/rehearse-server-guest.py')
-runtime = load('ci_runtime', ROOT / 'scripts/infra/ci-runtime.py')
+runtime = load('ci_runtime', ROOT / 'services/scripts/ci-runtime.py')
 
 
 def run(*args, **kwargs):
@@ -37,7 +37,7 @@ def run(*args, **kwargs):
 
 
 def server(action, *, success=True):
-    command = [str(ROOT / 'scripts/infra/server.sh'), action, '--local', '--inventory', str(PRIVATE / 'inventory.json')]
+    command = [str(ROOT / 'foundation/scripts/server.sh'), action, '--local', '--inventory', str(PRIVATE / 'inventory.json')]
     if action == 'ci-register':
         command += ['--ci-install', '--ci-admin', 'fixture-admin']
     else:
@@ -80,7 +80,7 @@ def prepare():
         'ci_admin_password': base64.b64encode((SECRET + '\n').encode()).decode(),
         'ci_credentials': base64.b64encode(json.dumps(values).encode()).decode(),
     }}))
-    binary = run(str(ROOT / 'scripts/infra/server.sh'), 'tools') + '/ansible-vault'
+    binary = run(str(ROOT / 'foundation/scripts/server.sh'), 'tools') + '/ansible-vault'
     run(binary, 'encrypt', '--output', str(PRIVATE / 'inputs.vault'), '--vault-password-file', str(PRIVATE / 'password'), str(PRIVATE / 'plain-inputs.json'))
     (PRIVATE / 'plain-inputs.json').unlink()
     for path in PRIVATE.iterdir():

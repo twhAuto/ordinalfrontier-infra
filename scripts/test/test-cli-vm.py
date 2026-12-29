@@ -24,10 +24,10 @@ def load(name, path):
     return module
 
 
-policy = load('cli_vm_policy', 'infra/ansible/module_utils/battlefield_cli_vm_policy.py')
+policy = load('cli_vm_policy', 'foundation/ansible/module_utils/battlefield_cli_vm_policy.py')
 sys.modules['ansible.module_utils.battlefield_cli_vm_policy'] = policy
-engine = load('cli_vm_engine', 'infra/ansible/module_utils/battlefield_cli_vm.py')
-wrapper = load('cli_vm_wrapper', 'scripts/infra/cli-vm.py')
+engine = load('cli_vm_engine', 'foundation/ansible/module_utils/battlefield_cli_vm.py')
+wrapper = load('cli_vm_wrapper', 'foundation/scripts/cli-vm.py')
 cli = wrapper.load('cli-bootstrap')
 IDENTITIES = {kind: str(i) * 8 + '-1111-4111-a111-' + str(i) * 12 for i, kind in enumerate(('domain', 'network', 'filter'), 1)}
 
@@ -35,7 +35,7 @@ IDENTITIES = {kind: str(i) * 8 + '-1111-4111-a111-' + str(i) * 12 for i, kind in
 def xml():
     result = {}
     for kind in IDENTITIES:
-        node = ET.fromstring((ROOT / 'infra/deploy/agent-vm' / (kind + '.xml')).read_text())
+        node = ET.fromstring((ROOT / 'foundation/agent-vm' / (kind + '.xml')).read_text())
         ET.SubElement(node, 'uuid').text = IDENTITIES[kind]
         result[kind] = node
     return result
@@ -43,7 +43,7 @@ def xml():
 
 def validate(nodes, identities=None):
     policy.validate_layout(*(ET.tostring(nodes[k], encoding='unicode') for k in ('domain', 'network', 'filter')),
-                           (ROOT / 'infra/deploy/agent-vm/filter.xml').read_text(), identities or IDENTITIES)
+                           (ROOT / 'foundation/agent-vm/filter.xml').read_text(), identities or IDENTITIES)
 
 
 class LayoutTests(unittest.TestCase):
@@ -203,7 +203,7 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(ValueError): cli.managed_handoff(self.args, {'machine_id': 'a' * 32}, self.config, self.server)
 
     def test_managed_connection_remains_valid_in_full_service_registration(self):
-        config = json.loads((ROOT / 'infra/ansible/cli.example.json').read_text())
+        config = json.loads((ROOT / 'foundation/ansible/cli.example.json').read_text())
         config['host'].update(machine_id='a' * 32, domain_uuid=IDENTITIES['domain'], network_uuid=IDENTITIES['network'])
         config['guest'].update(machine_id='', identity_file='')
         cli.managed_handoff(self.args, {'machine_id': 'a' * 32}, config, self.server)
@@ -229,7 +229,7 @@ class HandoffTests(unittest.TestCase):
     def test_entrypoint_starts_outside_checkout_without_pythonpath(self):
         env = {k: v for k, v in os.environ.items() if not k.startswith('PYTHON')}
         with tempfile.TemporaryDirectory() as directory:
-            result = subprocess.run([sys.executable, str(ROOT / 'scripts/infra/cli-vm.py'), '--help'], cwd=directory, env=env, capture_output=True, text=True)
+            result = subprocess.run([sys.executable, str(ROOT / 'foundation/scripts/cli-vm.py'), '--help'], cwd=directory, env=env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('--review', result.stdout)
 

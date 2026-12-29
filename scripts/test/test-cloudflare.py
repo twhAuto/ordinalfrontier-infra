@@ -21,9 +21,9 @@ def load(name, path):
     result = importlib.util.module_from_spec(spec); spec.loader.exec_module(result)
     return result
 
-policy = load('cf_policy', 'infra/ansible/module_utils/battlefield_cloudflare_policy.py')
+policy = load('cf_policy', 'foundation/ansible/module_utils/battlefield_cloudflare_policy.py')
 sys.modules['ansible.module_utils.battlefield_cloudflare_policy'] = policy
-cloud = load('cf_engine', 'infra/ansible/module_utils/battlefield_cloudflare.py')
+cloud = load('cf_engine', 'foundation/ansible/module_utils/battlefield_cloudflare.py')
 UUID = lambda n: f'{n:08x}-1111-4111-a111-{n:012x}'
 ACCOUNT, ZONE, DNS = 'a' * 32, 'b' * 32, 'c' * 32
 APP, TUNNEL, POLICY, IDP, GROUP, TOKEN = (UUID(n) for n in range(1, 7))
@@ -312,7 +312,7 @@ class APIAndInputTests(unittest.TestCase):
     def test_cli_reports_preflight_reason_without_traceback(self):
         with tempfile.TemporaryDirectory() as directory:
             p = Path(directory)/'password'; p.write_text('synthetic-vault-password'); p.chmod(0o600)
-            result = subprocess.run([sys.executable, str(ROOT/'scripts/infra/cloudflare.py'), 'prepare-create',
+            result = subprocess.run([sys.executable, str(ROOT/'foundation/scripts/cloudflare.py'), 'prepare-create',
                 '--vault', str(Path(directory)/'out.vault'), '--vault-password-file', str(p)], capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('prepare-create requires', result.stderr)
@@ -333,9 +333,9 @@ class APIAndInputTests(unittest.TestCase):
                 'cloudflare_machine_id':MACHINE, 'cloudflare_review_id':'', 'cloudflare_report':str(root/'report.json')}))
             inputs.chmod(0o600)
             env = {k:v for k,v in os.environ.items() if not k.startswith(('ANSIBLE_', 'PYTHON'))}
-            env.update(ANSIBLE_CONFIG=str(ROOT/'infra/ansible/ansible.cfg'), ANSIBLE_NOCOLOR='1')
+            env.update(ANSIBLE_CONFIG=str(ROOT/'foundation/ansible/ansible.cfg'), ANSIBLE_NOCOLOR='1')
             result = subprocess.run([str(Path(os.environ['BATTLEFIELD_TEST_ANSIBLE_BIN'])/'ansible-playbook'),
-                '-i','localhost,',str(ROOT/'infra/ansible/cloudflare.yml'), '-e',
+                '-i','localhost,',str(ROOT/'foundation/ansible/cloudflare.yml'), '-e',
                 json.dumps({'cloudflare_inputs_file':str(inputs)})], env=env, capture_output=True, text=True, timeout=45)
             output = result.stdout + result.stderr
             self.assertNotEqual(result.returncode, 0)
@@ -345,7 +345,7 @@ class APIAndInputTests(unittest.TestCase):
 
     def test_cli_help_outside_checkout_without_pythonpath(self):
         with tempfile.TemporaryDirectory() as directory:
-            result = subprocess.run([sys.executable, str(ROOT/'scripts/infra/cloudflare.py'), '--help'], cwd=directory,
+            result = subprocess.run([sys.executable, str(ROOT/'foundation/scripts/cloudflare.py'), '--help'], cwd=directory,
                 env={k:v for k,v in os.environ.items() if k!='PYTHONPATH'}, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('prepare-create', result.stdout)

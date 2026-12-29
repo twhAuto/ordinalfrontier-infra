@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 APPLICATION = Path(os.environ.get('BATTLEFIELD_APPLICATION_DIR') or ROOT)
-spec = importlib.util.spec_from_file_location('seed_pull_request_job', ROOT / 'scripts/infra/seed-pull-request-job.py')
+spec = importlib.util.spec_from_file_location('seed_pull_request_job', ROOT / 'services/scripts/seed-pull-request-job.py')
 pull_requests = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pull_requests)
 seed = pull_requests.seed
@@ -67,21 +67,21 @@ class SeedTests(unittest.TestCase):
 
 class PipelineTests(unittest.TestCase):
     def test_every_pipeline_with_production_access_runs_only_in_its_platform_job(self):
-        pipelines = {path.name: path.read_text() for path in (ROOT / 'infra/jenkins').glob('Jenkinsfile.*')}
+        pipelines = {path.name: path.read_text() for path in (ROOT / 'services/jenkins').glob('Jenkinsfile.*')}
         self.assertEqual(set(pipelines), {Path(path).name for path in seed.COMPONENTS.values()})
         for name, text in pipelines.items():
             self.assertRegex(text, r"if \(env\.JOB_NAME != 'battlefield-platform/[a-z0-9]+' \|\| env\.CHANGE_ID\)", name)
 
     def test_no_job_runs_a_file_of_the_application(self):
-        for path in (ROOT / 'infra/jenkins').glob('Jenkinsfile.*'):
+        for path in (ROOT / 'services/jenkins').glob('Jenkinsfile.*'):
             self.assertNotRegex(path.read_text(), r'BATTLEFIELD_APPLICATION_DIR\}?/', path.name)
 
     def test_jobs_that_need_the_application_check_it_out_before_they_read_credentials(self):
         for name, state in {'cli': 'pinned', 'load': 'pinned', 'observability': 'pinned', 'delivery': 'main'}.items():
-            text = (ROOT / 'infra/jenkins' / ('Jenkinsfile.' + name)).read_text()
+            text = (ROOT / 'services/jenkins' / ('Jenkinsfile.' + name)).read_text()
             order = [text.index(part) for part in (
                 'env.CHANGE_ID', 'deleteDir()', 'env.BATTLEFIELD_APPLICATION_DIR = ',
-                './scripts/ci/checkout-application.sh ' + state)]
+                './delivery/scripts/checkout-application.sh ' + state)]
             with self.subTest(pipeline=name):
                 self.assertEqual(order, sorted(order))
                 self.assertEqual(text.count('checkout-application.sh'), 1)
@@ -89,10 +89,10 @@ class PipelineTests(unittest.TestCase):
                 self.assertNotRegex(stages[:stages.index('checkout-application.sh')], r'credentialsId:|credentials\(')
 
     def test_delivery_checks_the_pin_before_it_selects_the_release_and_keeps_its_own_scripts(self):
-        text = (ROOT / 'infra/jenkins/Jenkinsfile.delivery').read_text()
+        text = (ROOT / 'services/jenkins/Jenkinsfile.delivery').read_text()
         order = [text.index(part) for part in (
             'rm -rf "$CI_WORK_ROOT"', 'checkout-application.sh main', 'check-release',
-            'git -C "$BATTLEFIELD_APPLICATION_DIR" checkout --quiet --detach "$RELEASE_REVISION"', 'scripts/cd/deploy.sh')]
+            'git -C "$BATTLEFIELD_APPLICATION_DIR" checkout --quiet --detach "$RELEASE_REVISION"', 'delivery/scripts/deploy.sh')]
         self.assertEqual(order, sorted(order))
         self.assertNotIn('sh \'git checkout', text)
 
@@ -103,7 +103,7 @@ class ApplicationTests(unittest.TestCase):
         def modes(pattern, path):
             return re.findall(r"'([^']+)'", re.search(pattern, path.read_text(), re.M).group(1))
 
-        definition = ROOT / 'infra/jenkins/assurance.groovy'
+        definition = ROOT / 'services/jenkins/assurance.groovy'
         offered = modes(r"choiceParam\('MODE', \[([^\]]+)\]", definition)
         self.assertLessEqual(set(offered), set(modes(r'^def MODES = \[([^\]]+)\]', APPLICATION / 'infra/jenkins/Jenkinsfile.assurance')))
         # Production is not kept running, so a schedule would only fail.
@@ -114,7 +114,7 @@ class ApplicationTests(unittest.TestCase):
             return tuple(map(int, text.split('.')))
 
         minimum = re.search(r'^go ([\d.]+)$', (APPLICATION / 'backend/go.mod').read_text(), re.M).group(1)
-        lock = json.loads((ROOT / 'infra/jenkins/controller-lock.json').read_text())
+        lock = json.loads((ROOT / 'services/jenkins/controller-lock.json').read_text())
         self.assertGreaterEqual(version(lock['go']['version']), version(minimum))
 
 

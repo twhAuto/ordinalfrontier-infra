@@ -1,6 +1,6 @@
 # CLI worker bootstrap and adoption
 
-The optional CLI commands in `scripts/infra/server.sh` install or adopt the host
+The optional CLI commands in `foundation/scripts/server.sh` install or adopt the host
 bridge, dedicated Caddy/Squid configuration, firewall and worker files using
 Ansible. Normal `server.sh apply` and application deployments do not invoke them.
 They work without Jenkins. Jenkins reconstruction uses the separate
@@ -32,7 +32,7 @@ keys. It supplies strict host-key trust and refuses a different guest or key.
 for a remote controller.
 
 ```bash
-./scripts/infra/server.sh cli-register --local
+./foundation/scripts/server.sh cli-register --local
 ```
 
 Registration reads the existing public host files, VM/network UUIDs and production
@@ -49,7 +49,7 @@ protected. Keep the key and passphrase private. Then capture the guest once:
 
 ```bash
 private_dir="${XDG_CONFIG_HOME:-$HOME/.config}/autonomous-battlefield/server"
-./scripts/infra/server.sh cli-capture-guest --local \
+./foundation/scripts/server.sh cli-capture-guest --local \
   --cli-guest-key "$HOME/.ssh/battlefield-vm-admin" \
   --vault "$private_dir/cli-inputs.vault"
 ```
@@ -67,9 +67,9 @@ or prove that an old worker is compatible with a newer backend.
 Review the public registration and captured configuration, then run:
 
 ```bash
-./scripts/infra/server.sh cli-plan --local --vault "$private_dir/cli-inputs.vault"
-./scripts/infra/server.sh cli-apply --local --vault "$private_dir/cli-inputs.vault"
-./scripts/infra/server.sh cli-verify --local --vault "$private_dir/cli-inputs.vault"
+./foundation/scripts/server.sh cli-plan --local --vault "$private_dir/cli-inputs.vault"
+./foundation/scripts/server.sh cli-apply --local --vault "$private_dir/cli-inputs.vault"
+./foundation/scripts/server.sh cli-verify --local --vault "$private_dir/cli-inputs.vault"
 ```
 
 Omit `--vault` for host-only registration. The normal private
@@ -126,11 +126,11 @@ converted into a dedicated proxy. A pre-existing `/dev/null` mask is safe even
 when Squid has not been installed yet; preflight still rejects real foreign units.
 
 ```bash
-./scripts/infra/server.sh cli-register --local --cli-install
+./foundation/scripts/server.sh cli-register --local --cli-install
 ```
 
 Set the optional `guest` object using
-[`cli.example.json`](../../infra/ansible/cli.example.json). Required inputs are the
+[`cli.example.json`](../../foundation/ansible/cli.example.json). Required inputs are the
 new guest machine ID and trusted admin key (automatically supplied by the
 CLI VM host-local handoff when those two guest fields are empty); a worker binary from a verified
 backend release; both matching Codex executables; their independently verified
@@ -153,7 +153,7 @@ guides inside the isolated worker account, keeping profiles disabled until
 isolation and provider checks pass.
 
 Start from `infra/deploy/agent-vm/config.yaml` with **every profile disabled**, use
-`infra/deploy/agent-vm/worker.service`, and set `adopt_existing: false`. Use the existing
+`foundation/agent-vm/worker.service`, and set `adopt_existing: false`. Use the existing
 `seal` command with a private manifest whose `cli_worker_environment` entry points
 to a mode-0600 file containing only these three assignments:
 

@@ -19,7 +19,7 @@ When the job definitions change on `main`, open the [SSH tunnel to Jenkins](k3s-
 and update them:
 
 ```bash
-python3 scripts/infra/seed-platform.py --jobs-only --url http://127.0.0.1:18080
+python3 services/scripts/seed-platform.py --jobs-only --url http://127.0.0.1:18080
 ```
 
 The command prompts privately for a Jenkins API token. It validates every platform
@@ -115,7 +115,7 @@ infrastructure, not a claim of data recovery after disk failure.
 
 ## Private networking and version ownership
 
-[`settings.json`](../../infra/k3s/settings.json) declares nonoverlapping pod and
+[`settings.json`](../../foundation/k3s/settings.json) declares nonoverlapping pod and
 service ranges, DNS, SQLite and optional dependency settings. Host route overlap
 fails before guest changes. Cluster CIDR/datastore changes require an explicit
 migration once initialized. The guest uses embedded Flannel and K3s network-policy
@@ -134,7 +134,7 @@ delivery owns the CLI/AI gateway route through the intended private bridge; veri
 route before enabling CLI execution on K3s. Advertising CLI profiles requires the separate
 [isolation and accepted-plan checks](cli-worker-verification.md#verify-before-advertising-availability).
 
-[`pins.json`](../../infra/k3s/pins.json) pins and checksums K3s, Envoy Gateway's
+[`pins.json`](../../foundation/k3s/pins.json) pins and checksums K3s, Envoy Gateway's
 controller/CRDs and Kyverno. The chosen Kubernetes version is within both
 [Envoy's compatibility matrix](https://gateway.envoyproxy.io/news/releases/matrix/)
 and [Kyverno's supported range](https://kyverno.io/docs/installation/releases/).
@@ -166,7 +166,7 @@ registry manifest request using the current pull secret, retained data identity,
 controller readiness, metrics and K3s service state. The private-image probe
 runs a static test command instead of starting the backend application. Its image is
 the signed backend image pinned as `PRIVATE_IMAGE` in
-[`k3s-config.py`](../../scripts/infra/k3s-config.py), so a delivery does not change this
+[`k3s-config.py`](../../foundation/scripts/k3s-config.py), so a delivery does not change this
 platform. If the registry no longer has that image, pin a newer one and apply. Registry
 verification uses HTTPS, rejects credential-forwarding redirects, and limits
 Bearer-token exchange to the GHCR token endpoint; cached pods alone do not prove
@@ -187,10 +187,10 @@ release; a second owner would make this job's plan fail with a conflict.
 The opt-in rehearsal needs libvirt access, 10 GiB available RAM, an existing
 `default` NAT network, 44 GiB free in `/var/lib/libvirt/images`, a new (not yet
 existing) private evidence directory, and the checksum-pinned Ubuntu 24.04 image from
-[`rehearsal-image.json`](../../infra/ansible/rehearsal-image.json):
+[`rehearsal-image.json`](../../foundation/ansible/rehearsal-image.json):
 
 ```bash
-python3 scripts/infra/rehearse-k3s.py \
+python3 foundation/scripts/rehearse-k3s.py \
   --image /absolute/path/to/pinned-ubuntu-24.04.img \
   --evidence-dir /absolute/private/new-evidence-directory
 ```

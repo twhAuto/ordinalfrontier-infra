@@ -17,7 +17,7 @@ host addresses, operator accounts or filesystem UUIDs into shared documentation.
 | --- | --- |
 | Host LAN address (`<host>`) | Private `server/inventory.json`; verify the router reservation. |
 | Registered operator (`<operator>`): host account, Jenkins agent user and owner of the production profile | Private `server/inventory.json`. |
-| Jenkins administrator and platform-job approver | Configured Jenkins identity and the `submitter` in `infra/jenkins/Jenkinsfile.{platform,vm,k3s,cli}`; check the effective `--user`, `--jenkins-user` and `--ci-admin` inputs when seeding or setting up services. |
+| Jenkins administrator and platform-job approver | Configured Jenkins identity and the `submitter` in `services/jenkins/Jenkinsfile.{platform,vm,k3s,cli}`; check the effective `--user`, `--jenkins-user` and `--ci-admin` inputs when seeding or setting up services. |
 | Jenkins controller | Native Jenkins service on the registered host; connect through a strict SSH tunnel to a loopback URL. |
 | Host data partition (`<data-uuid>`) | Private inventory `data_uuid` / `data_mount`; verify the filesystem mounted at `/srv/battlefield-data`. |
 
@@ -39,7 +39,7 @@ provides a replaceable OS boundary and leaves the existing CI layout intact.
 
 The reviewed K3s defaults are 4 vCPUs, 8 GiB RAM, a 32 GiB OS disk and a 250 GiB
 retained data disk. The separate CLI VM uses 2 vCPUs, 4 GiB RAM and a 24 GiB OS
-disk. See the [VM defaults](../../infra/libvirt/vm.json) and
+disk. See the [VM defaults](../../foundation/libvirt/vm.json) and
 [CLI VM prerequisites](cli-vm-platform.md#prerequisites).
 The K3s VM preflight budgets full virtual disks, 4 GiB for its base image and
 64 GiB host reserve. Its memory check accounts for the existing guest allocation
