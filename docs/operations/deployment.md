@@ -25,7 +25,7 @@ recovery before an automatic image rollback. Before enabling production delivery
 on a new or rebuilt environment, complete the
 [shared agent setup](jenkins.md#shared-ci-and-production-agent) and
 [trusted kubelet monitoring](observability.md#production-kubelet-tls). Run
-`./scripts/test/test-infra.sh` before opening a deployment PR.
+the [checks](../../README.md#checks) before opening a deployment PR.
 
 ## Production setup
 

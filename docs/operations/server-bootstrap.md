@@ -300,6 +300,9 @@ protected; the unprivileged import manifest cannot collect it automatically.
 
 ## Validation and remaining rollout evidence
 
+The infrastructure suite reads the application's checkout; the
+[README](../../README.md#checks) describes that setting.
+
 ```bash
 ./scripts/test/test-server-bootstrap.sh
 ./scripts/test/test-infra.sh

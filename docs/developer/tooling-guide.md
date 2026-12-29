@@ -84,27 +84,15 @@ fixture. Test names below live in `scripts/test/`.
 | Cloudflare | `scripts/infra/cloudflare.py`; `infra/ansible/cloudflare.yml` | `test-cloudflare.py` | `scripts/infra/rehearse-cloudflare.py` (idle cloud fixture) |
 | Local HTTPS | `scripts/infra/https.py`, `https-runtime.py`; `infra/ansible/https.yml` | `test-local-https.py` | `scripts/infra/rehearse-https.py` with `scripts/test/rehearse-https-guest.py` |
 
-`test-server-rehearsal.py` checks that every rehearsal entry point starts with ordinary
-Python path settings. Other suites:
+The other suites cover the delivery scripts and the production checks. Three things to know
+when you change a file here:
 
-- `test-repository-rules.py` holds the rules for every file here: images are pinned by
-  digest, a container declares each port once, and automation names no part of the game.
-- `test-kind-deployment.sh` checks overlay staging, auth-only Secret inputs,
-  collector configuration with Langfuse on and off, real Kustomize renders and
-  rollout failures, using explicit Langfuse overrides so it never queries a cluster.
-  `test-ensure-helm.py` and `test-langfuse-detection.sh` cover the Langfuse installer.
-- `test-registry-verification.sh` covers the deployment's checks of image signatures,
-  including Cosign 3 bundle summaries, retained legacy revisions and rejected evidence, and
-  `test-kyverno-policy.py` the rendering of the admission policy.
-- `test-release-pin.py` runs the release check and the pin script, with a local Git remote
-  and stubs for the rest.
-- `test-access-service.py` covers `scripts/lib/access_service.py`, which validates private CI
-  credentials, and `scripts/ops/verify-access-service.py`, which checks private denial and
-  public service authentication.
-- `test-production-checks.py` and `test-ai-policy.py` cover the production load test, security
-  scan and AI stop switch.
-- `test-retention-report.py` covers failed collection and interrupted swaps of the
-  [registry inventory](../operations/supply-chain-runbook.md#run-a-retention-inventory).
+- `test-repository-rules.py` applies to every file: images are pinned by digest, a container
+  declares each port once, and automation names no part of the game.
+- An overlay change needs `test-kind-deployment.sh`, which renders the real manifests with
+  Langfuse on and off.
+- Delivery starts the load test and the security scan, so a change to them needs
+  `test-production-checks.py`.
 
 ## Production assurance helpers
 

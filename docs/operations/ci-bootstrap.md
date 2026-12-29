@@ -210,6 +210,9 @@ its generated input files and private state allow identities to be retained.
 
 ## Validation
 
+The infrastructure suite reads the application's checkout; the
+[README](../../README.md#checks) describes that setting.
+
 ```bash
 python3 scripts/test/test-ci-bootstrap.py
 ./scripts/test/test-infra.sh

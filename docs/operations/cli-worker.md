@@ -271,8 +271,8 @@ notice; run `apply` to update them.
 
 ## Context prefetch
 
-A production worker prefetches the decision context by default, because its configuration
-omits the setting. To make a profile fetch it through a tool instead, add
-`prefetchContext: false` to that profile in the guest `/etc/battlefield-agent/config.yaml`
-and restart the worker; the Jenkins managed settings sync does not own this field. The game's
-guide describes [how to compare both](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/ai-comparisons.md#context-prefetch-in-real-battles).
+A production worker prefetches the decision context, because its configuration omits the
+setting. Do not edit the configuration in the guest to change that: `ACTION=verify` compares
+the whole file with the registered one, and a restart cancels active decisions. Compare
+prefetched with tool-fetched context on a local cluster, as the game's guide
+[describes](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/ai-comparisons.md#context-prefetch-in-real-battles).

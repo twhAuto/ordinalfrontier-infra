@@ -170,7 +170,7 @@ controller state private. Scheduled/off-host backup policy remains deferred.
 `python3 scripts/test/test-cloudflare.py` exercises synthetic API lifecycle,
 pagination, failed/ambiguous requests, unsafe selectors, ownership drift, review
 expiry/replay, private-file rules and secret-free reporting. It runs in the full
-`./scripts/test/test-infra.sh` infrastructure suite with Ansible syntax checks.
+[infrastructure suite](../../README.md#checks) with Ansible syntax checks.
 
 The optional live fixture uses a random `battlefield-ab141-test-*` hostname and
 resource names in the captured zone. It creates a protected application and idle
