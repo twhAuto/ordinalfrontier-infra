@@ -247,6 +247,20 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
         self.assertNotIn('insecure_skip_verify: true',manifest)
         self.assertFalse(any((self.directory/(part+'.yaml')).exists() for part in ('infrastructure','migration','application','gateway')))
 
+    def test_a_local_cluster_gets_the_monitoring_routes_with_the_rollout(self):
+        values=dict(line.split('=',1) for line in self.profile.read_text().splitlines() if '=' in line)
+        profile=self.directory/'dev.env'
+        profile.write_text('\n'.join(('BF_ENV=dev','BF_DRIVER=kind','BF_CONTEXT=battlefield-dev','BF_CLUSTER=battlefield',
+            'BF_UID='+values['BF_UID'],'BF_DOCKER_HOST=unix:///var/run/docker.sock','BF_URL=http://battlefield.localhost:8888',
+            'BF_KUBECONFIG='+values['BF_KUBECONFIG']))+'\n')
+        # The application's .env stays in its own checkout, and monitoring does not need it.
+        result=self.run_monitoring('rollout',locked=False,DEPLOY_ENV='dev',BATTLEFIELD_ENV_FILE=str(profile))
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual({path.stem for path in self.directory.glob('*.yaml')},{'observability','logging-collector','gateway'})
+        for host in ('grafana.localhost','kibana.localhost'):
+            self.assertIn(host,(self.directory/'gateway.yaml').read_text())
+        self.assertTrue(all(c[1:3]==['--context','battlefield-dev'] for c in self.calls if c[0]=='kubectl' and 'apply' in c))
+
     def test_repeated_rollout_leaves_kibana_and_its_setup_alone(self):
         setup=hashlib.sha256((ROOT/'infra/deploy/base/observability/kibana/setup-job.yaml').read_bytes()).hexdigest()
         for record,needs in (('','restart'),('store-a '+setup,'unchanged'),('store-b '+setup,'restart')):

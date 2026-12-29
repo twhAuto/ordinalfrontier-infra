@@ -51,7 +51,7 @@ configuration by hand to match it.
 | Job | Definition | Trigger | Purpose |
 | --- | --- | --- | --- |
 | `autonomous-battlefield` (Multibranch) | [`repository.groovy`](../../infra/jenkins/repository.groovy), `Jenkinsfile` | Periodic repository scan every 2 minutes | PR verification for PRs into `dev` or `main`, and the release build of `main` |
-| `battlefield-assurance` | [`assurance.groovy`](../../infra/jenkins/assurance.groovy), `infra/jenkins/Jenkinsfile.assurance` on trusted `main` | Manual only | Modes `offline`, `failure-drills`, `provider-eval` and `aws-promotion` |
+| `battlefield-assurance` | [`assurance.groovy`](../../infra/jenkins/assurance.groovy), `infra/jenkins/Jenkinsfile.assurance` on trusted `main` | Manual only | Modes `offline`, `failure-drills` and `provider-eval` |
 | `battlefield-platform/delivery` | [Platform jobs](platform-jobs.md) | Check of the [release pin](#release-pin) every 2 minutes, or manual | Deployment of the pinned release to production |
 | `battlefield-platform/load` | [Platform jobs](platform-jobs.md) | Manual only | [Load test](#production-k6-and-zap) of production |
 | Other `battlefield-platform/*` | [Platform jobs](platform-jobs.md) | Manual only | Reviewed host, VM, K3s, CLI worker and monitoring plan/apply/verify |
@@ -126,14 +126,10 @@ explicit bounds.
 
 #### AWS promotion limits
 
-The AWS promotion helper copies verified image subjects and their evidence to ECR.
-The `aws-promotion` mode does not produce or explicitly select a successful
-build's `artifacts/build/images.env`, and its cleanup removes `CI_WORK_ROOT` while
-that default artifact path stays in the retained checkout. Do not treat a file left
-by an earlier run as the selected release. Before routine use, the job needs
-explicit successful-build evidence selection and clean artifact handling. The
-helper accepts `BUILD_IMAGES_FILE` for an explicitly selected input, but the job
-does not yet pass one.
+[`promote-to-ecr.sh`](../../scripts/cd/promote-to-ecr.sh) copies verified image subjects
+and their evidence to ECR. No job runs it, and it does not choose a release itself: set
+`BUILD_IMAGES_FILE` to the `images.env` of the successful build to copy. Do not treat a
+file left by an earlier run as the selected release.
 
 The [AWS reference](../../infra/aws/README.md) provisions infrastructure only; an
 application overlay, workload secret integration and account-specific deployment

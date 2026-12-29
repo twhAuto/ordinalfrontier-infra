@@ -2,13 +2,17 @@
 """The Jenkins jobs that read this repository: where they run, and what they read before credentials."""
 import importlib.util
 import io
+import json
+import os
 from pathlib import Path
+import re
 import unittest
 from contextlib import redirect_stdout
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
+APPLICATION = Path(os.environ.get('BATTLEFIELD_APPLICATION_DIR') or ROOT)
 spec = importlib.util.spec_from_file_location('seed_pull_request_job', ROOT / 'scripts/infra/seed-pull-request-job.py')
 pull_requests = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pull_requests)
@@ -91,6 +95,27 @@ class PipelineTests(unittest.TestCase):
             'git -C "$BATTLEFIELD_APPLICATION_DIR" checkout --quiet --detach "$RELEASE_REVISION"', 'scripts/cd/deploy.sh')]
         self.assertEqual(order, sorted(order))
         self.assertNotIn('sh \'git checkout', text)
+
+
+class ApplicationTests(unittest.TestCase):
+    """What this repository gives the application's own pipelines must fit them."""
+    def test_the_assurance_job_offers_only_modes_that_its_pipeline_has(self):
+        def modes(pattern, path):
+            return re.findall(r"'([^']+)'", re.search(pattern, path.read_text(), re.M).group(1))
+
+        definition = ROOT / 'infra/jenkins/assurance.groovy'
+        offered = modes(r"choiceParam\('MODE', \[([^\]]+)\]", definition)
+        self.assertLessEqual(set(offered), set(modes(r'^def MODES = \[([^\]]+)\]', APPLICATION / 'infra/jenkins/Jenkinsfile.assurance')))
+        # Production is not kept running, so a schedule would only fail.
+        self.assertNotIn('triggers', definition.read_text())
+
+    def test_the_go_of_the_agent_can_build_the_backend(self):
+        def version(text):
+            return tuple(map(int, text.split('.')))
+
+        minimum = re.search(r'^go ([\d.]+)$', (APPLICATION / 'backend/go.mod').read_text(), re.M).group(1)
+        lock = json.loads((ROOT / 'infra/jenkins/controller-lock.json').read_text())
+        self.assertGreaterEqual(version(lock['go']['version']), version(minimum))
 
 
 if __name__ == '__main__':
