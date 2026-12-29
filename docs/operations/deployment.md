@@ -25,7 +25,7 @@ recovery before an automatic image rollback. Before enabling production delivery
 on a new or rebuilt environment, complete the
 [shared agent setup](jenkins.md#shared-ci-and-production-agent) and
 [trusted kubelet monitoring](observability.md#production-kubelet-tls). Run
-`./scripts/test/test-deployment.sh` before opening a deployment PR.
+`./scripts/test/test-infra.sh` before opening a deployment PR.
 
 ## Production setup
 
@@ -96,38 +96,11 @@ For managed-player configuration and Secret ownership, see
 [the configuration model](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/configuration.md#optional-managed-players)
 and [Player invitations](player-invitations.md).
 
-## Gameplay rules cutover
+## Changes to battle rules
 
-The engine keeps no previous implementations. A retry, restart or resumed lease
-re-simulates an unfinished battle from its frozen scenario with the deployed
-engine, so a release that changes engine behavior (movement, combat, construction,
-training or unit locks) changes how that battle continues. Frozen scenario JSON
-preserves data, not the old executable's behavior. A PR that changes engine
-behavior says so in its description, so the release operator can find it.
-
-Before deploying such a release, or rolling back across one:
-
-1. Arrange a maintenance window that prevents new battle creation.
-2. Let every queued or running battle finish on the current engine. Resume paused
-   battles so they can finish; stopping unfinished battles instead requires the
-   owner's agreement.
-3. Verify that no queued or running rows remain (paused battles can have either
-   status) before replacing the engine. Worker claim-draining alone is
-   insufficient: it can leave queued battles behind.
-
-If the creation freeze or empty-queue condition cannot be established, postpone the
-release; ordinary rolling deployment is not sufficient. A rollback needs the same
-care in the other direction: an older engine ignores rule fields it does not know,
-such as `requiresUpgradeId` unit locks, and its validation can reject a newer
-ruleset, so finish or stop battles on the newer ruleset first. This is a release
-precondition, not evidence that a maintenance window or production deployment has
-been performed.
-
-Completed battle snapshots and event history stay readable. A
-[replay](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/api.md#battle-replay) re-simulates the ticks between
-stored checkpoints with the deployed engine, so after a cutover those ticks of an
-earlier battle can differ from what was played, although every checkpoint tick stays
-exact. A battle whose final attempt stored no checkpoints has no replay.
+A release that changes how battles are played needs an empty battle queue before it is
+deployed or rolled back. Its pull request says so. Follow
+[the game's steps](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/releases.md#changes-to-battle-rules) first.
 
 ## Overlays
 
@@ -198,49 +171,11 @@ Application delivery uses Kustomize, not an application Helm chart; keep changes
 the owning base or overlay and validate their rendered manifests. The optional
 [Langfuse service](langfuse.md) has its own Helm installation.
 
-## Image identity and releases
+## Image identity
 
-The normal Kubernetes workflow tags each application image with the full Git
-commit SHA it was built from. Clean builds identify their source revision; local dirty
-builds require an explicit opt-in and must not be published as release evidence.
-
-`VERSION` contains the release line in semantic `major.minor.patch` form
-(currently `0.1.0`). When a CI build number is present, the build also
-adds a human-readable alias to the same image:
-
-```text
-autonomous-battlefield-backend:0.1.0-build.27
-autonomous-battlefield-frontend:0.1.0-build.27
-```
-
-Jenkins supplies `BUILD_NUMBER` automatically. GitHub Actions supplies
-`GITHUB_RUN_NUMBER` and `GITHUB_RUN_ATTEMPT`; the script recognizes both CI
-systems. `CI_BUILD_NUMBER` and `CI_BUILD_ATTEMPT` are provider-neutral explicit
-overrides.
-
-The images include OCI revision, version, and source labels. Their names look
-like:
-
-```text
-autonomous-battlefield-backend:<full-git-sha>
-autonomous-battlefield-frontend:<full-git-sha>
-```
-
-Local dev deploys the full-SHA tag loaded into Kind. Jenkins production deploys
-verified `repository@sha256:...` references from GHCR. Build-number aliases are
-for human navigation and are not production deployment identities.
-
-Do not create a Git tag for every Jenkins or GitHub Actions build. Create an
-annotated Git tag only for an intentional release, using the value in `VERSION`:
-
-```bash
-git tag -a "v$(<VERSION)" -m "OrdinalFrontier v$(<VERSION)"
-git push origin "v$(<VERSION)"
-```
-
-After it is pushed, the tag appears on GitHub and can be used to create a GitHub
-Release. Increment `VERSION` deliberately: patch for compatible fixes, minor for
-compatible features, and major for breaking releases.
+Production runs verified `repository@sha256:...` references from GHCR, taken from the
+[pinned release](jenkins.md#release-pin). The game owns
+[versions, tags and image names](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/releases.md#versions-and-image-names).
 
 ## Deployment components
 
@@ -258,7 +193,7 @@ space contains only selected overlays and their dependencies; local secret files
 staged explicitly only when infrastructure is selected.
 
 The delivery job selects everything except monitoring for every release.
-[Image reuse](jenkins.md#image-reuse) describes which images a `main` build makes.
+[Image reuse](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/releases.md#image-reuse) describes which images a `main` build makes.
 
 The selected components have these deployment effects:
 

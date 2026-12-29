@@ -8,31 +8,10 @@ test evidence; it does not archive image tarballs. GHCR is the source of truth.
 Release subjects are permanent, while non-release main subjects remain for at least
 90 days or the last 20 successful builds, whichever is greater.
 
-Each `main` build also publishes a **release file**, the GHCR package
-`autonomous-battlefield-release`, tagged with the Git revision and signed with the
-image key. It lists that revision, the newest database migration, and the digest
-reference and source revision of both images, new or
-[reused](jenkins.md#image-reuse). The `latest` tag names the newest one. Always
-verify a release file by digest: a tag can move, and the signature covers only the
-digest. Jenkins archives the file and its full reference in `artifacts/release/`.
-The [delivery job](jenkins.md#release-pin) deploys only from a release file, so a
-failure to publish one fails the build.
-
-AI manifest generation requires the backend Go toolchain and module dependencies.
-`scripts/ci/generate-ai-manifest.sh` runs `go run ./cmd/aieval -mode metadata`
-from `backend/` to obtain the runtime prompt version (including its content digest),
-the SHA-256 of the battle prompts as assembled for a fixed sample session
-(`promptSourceSha256`), the tool schema version, and the digest of the game content
-embedded in the binary (`gameDataBundleSha256`), under schema `battlefield.ai-build-manifest.v3`.
-It does not run evaluations or call a model provider.
-`evaluationBundleSha256` hashes the Git-tracked files under `backend/evals` (contents
-and relative filenames, byte-sorted). Identical committed corpora produce the same
-digest across checkout paths; untracked local files are ignored, and changing a
-tracked file's content or name changes the digest. The generator fails if no
-evaluation files are tracked. Schema v3 marks this definition: v2 manifests hashed
-every file present, and v1 also included the checkout path, so compare digests only
-between manifests with the same schema version. Existing attestations remain
-attached to their original image subjects.
+The [delivery job](jenkins.md#release-pin) deploys only from a signed
+[release file](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/releases.md#release-file), which names the images of one
+release and its newest database migration. Always verify it by digest: a tag can move, and
+the signature covers only the digest.
 
 Retention automation must begin in report-only mode. Before deletion it must
 subtract every digest referenced by a live environment, the recorded rollback pair,
@@ -70,46 +49,28 @@ decision; the report is advisory, not an automated retention policy.
 
 ## Image pins
 
-Dockerfile base images, CI tool images and the images in the `infra/deploy`
-Kubernetes manifests are pinned by digest. A moved upstream tag, or an image
-retagged in the shared Jenkins agent's Docker cache by another build, therefore
-cannot change what they run, and rebuilding an old revision uses the same content.
-Images that the Langfuse Helm chart selects (`infra/deploy/langfuse/values.yaml`)
-and the local Compose file (`infra/local/compose.yaml`) are referenced by tag and
-are not covered:
+CI tool images and the images in the `infra/deploy` Kubernetes manifests are pinned by
+digest, as `name:tag@sha256:<digest>`. A moved upstream tag, or an image retagged in the
+shared Jenkins agent's Docker cache by another build, therefore cannot change what they run.
+The tool images include Cosign and Crane, which receive registry credentials. Images that the
+Langfuse Helm chart selects (`infra/deploy/langfuse/values.yaml`) are referenced by tag and
+are not covered. The kind cluster applies Kyverno's release manifest only when its SHA-256
+matches `KYVERNO_INSTALL_SHA256` in `scripts/ci/tool-versions.env`.
 
-- Every `FROM` in `backend/Dockerfile` and `frontend/Dockerfile` names its base
-  image by digest only (`name@sha256:<digest>`). The line above records the tag the
-  digest was resolved from, as `# Base image: name:tag`. Tag and digest are not
-  combined on the `FROM` line, because Docker ignores the tag there.
-- Every `*_IMAGE` in `scripts/ci/tool-versions.env` and every third-party `image:`
-  in the `infra/deploy` manifests is `name:tag@sha256:<digest>`. The tool images
-  include Cosign, Syft, ORAS and Crane, which receive the signing key and registry
-  credentials. Images built from this repository are exempt: deployments replace
-  them with signed digests that admission verifies.
-- The kind cluster applies Kyverno's release manifest only when its SHA-256 matches
-  `KYVERNO_INSTALL_SHA256` in `tool-versions.env`.
+`scripts/test/test-repository-rules.py` fails on an unpinned image. Nothing updates the
+digests automatically. Refresh them when moving to a new tag, and at least monthly:
 
-`scripts/test/test-base-image-pins.py`, part of `scripts/test/test-deployment.sh`,
-fails on any unpinned image above or on a missing or mismatched base-image tag
-comment.
-
-Nothing updates the digests automatically. Refresh them when
-`scripts/ci/scan-published-images.sh` reports a fixable vulnerability in a base
-image, when moving to a new tag, and at least monthly:
-
-1. Run `scripts/dev/check-base-image-pins.py` on a machine with Docker Buildx and
-   registry access. It resolves each recorded tag's multi-platform index digest
-   (`docker buildx imagetools inspect name:tag`) and prints `CURRENT` or `STALE`
-   for every Dockerfile, tool and manifest pin without editing files. It exits 1 if
-   any pin is stale and 2 if a tag cannot be resolved. It is an on-demand check,
-   not a scheduled job.
+1. Run `scripts/dev/check-image-pins.py` on a machine with Docker Buildx and registry
+   access. It resolves each recorded tag's multi-platform index digest and prints `CURRENT`
+   or `STALE` for every pin without editing files. It exits 1 if any pin is stale and 2 if a
+   tag cannot be resolved.
 2. Replace the digest, and the tag if moving to a new one; `docker buildx
    imagetools inspect name:tag` prints a new tag's digest. When changing
    `KYVERNO_VERSION`, set `KYVERNO_INSTALL_SHA256` to the `sha256sum` of that
    release's `install.yaml`.
-3. Run `./scripts/test/test-deployment.sh`, then raise the change as a normal PR
-   so Jenkins rebuilds and rescans the images.
+3. Raise the change as a pull request, which runs the checks.
+
+The game pins [the images it builds from and its own tools](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/ci.md#image-pins).
 
 ## Signing-key rotation
 

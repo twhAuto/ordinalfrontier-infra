@@ -302,7 +302,7 @@ protected; the unprivileged import manifest cannot collect it automatically.
 
 ```bash
 ./scripts/test/test-server-bootstrap.sh
-./scripts/test/test-deployment.sh
+./scripts/test/test-infra.sh
 ```
 
 The first command installs the pinned tools, checks playbook syntax, and runs
@@ -367,7 +367,7 @@ upstream archive is assumed. To refresh a pin:
    Update that release's URL and SHA-256 together in
    `infra/ansible/rehearsal-image.json`; preserve the release field. Update the
    dated runbook link above. Never substitute a floating URL or disable verification.
-3. Run `./scripts/test/test-deployment.sh` and the complete VM rehearsal with
+3. Run `./scripts/test/test-infra.sh` and the complete VM rehearsal with
    `--ubuntu RELEASE --image /path/to/verified.img` and a new evidence directory.
    Require actual boot, reboot, apply/resume/repeat and cleanup success. Commit
    the manifest/runbook changes together and retain matching source-hash evidence.

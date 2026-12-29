@@ -150,7 +150,7 @@ are not implemented by this workflow.
 
 ## Verification before production adoption
 
-`./scripts/test/test-deployment.sh` includes the offline layout, receipt and
+`./scripts/test/test-infra.sh` includes the offline layout, receipt and
 handoff tests plus Ansible syntax checks. The opt-in disposable lifecycle test is:
 
 ```bash
