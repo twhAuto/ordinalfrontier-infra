@@ -135,5 +135,8 @@ which of them really differ. Collect those in one file per application under `en
    [`deploy.sh`](../../delivery/scripts/deploy.sh) and its verified images. This creates the
    database and runs the migrations. The job cannot do it, because it refuses a database that
    has no migration yet; keep that check.
-6. Start the job by hand once. From then on, a changed pin starts it. Check that the game's
-   pods did not restart.
+6. [Activate public access](deployment.md#activate-public-access), because delivery signs in
+   through the public address to check the release.
+7. Start the job by hand until a delivery succeeds, or ends as unstable because only a
+   monitoring or worker check failed. From then on, a changed pin starts it. Check that the
+   game's pods did not restart.
