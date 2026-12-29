@@ -11,10 +11,10 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 APPLICATION = Path(os.environ.get('BATTLEFIELD_APPLICATION_DIR') or ROOT)
-SOURCES = [(ROOT, name) for name in ('infra/ansible','infra/deploy/agent-vm','scripts/infra','scripts/ops',
+SOURCES = [(ROOT, name) for name in ('foundation/ansible','foundation/agent-vm','foundation/scripts',
                                      'scripts/test/rehearse-cli-bootstrap.py','scripts/test/rehearse-server-guest.py')]
 SOURCES += [(APPLICATION, 'infra/deploy/agent-vm/'+name) for name in ('cli-releases.json','config.yaml')]
-spec = importlib.util.spec_from_file_location('rehearsal', ROOT/'scripts/infra/rehearse-server.py')
+spec = importlib.util.spec_from_file_location('rehearsal', ROOT/'foundation/scripts/rehearse-server.py')
 rehearsal = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(rehearsal)
 
@@ -27,7 +27,7 @@ def main():
     parser.add_argument('--preinstall-squid',action='store_true',help='Exercise an inactive unmodified package default')
     args=parser.parse_args()
     args.evidence_dir.mkdir(mode=0o700,parents=True,exist_ok=False)
-    pin=json.loads((ROOT/'infra/ansible/rehearsal-image.json').read_text())[args.ubuntu]
+    pin=json.loads((ROOT/'foundation/ansible/rehearsal-image.json').read_text())[args.ubuntu]
     image=Path.home()/'.cache/autonomous-battlefield/rehearsal'/(pin['sha256']+'.img')
     rehearsal.checked_image(image,pin['sha256'])
     with tempfile.TemporaryDirectory(prefix='bf-cli-rehearsal-') as directory:

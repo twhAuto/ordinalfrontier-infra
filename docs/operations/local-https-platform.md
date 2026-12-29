@@ -43,7 +43,7 @@ the CLI proxy, then a fresh capture and ownership recovery as described below.
 ```bash
 private_dir="$HOME/.config/autonomous-battlefield/server"
 umask 077
-python3 scripts/infra/https.py capture \
+python3 foundation/scripts/https.py capture \
   --vault "$private_dir/https-inputs.vault"
 ```
 
@@ -78,7 +78,7 @@ to the registered K3s destinations:
 ```bash
 revision="$(git rev-parse origin/main)"
 private_dir="$HOME/.config/autonomous-battlefield/server"
-python3 scripts/infra/https.py plan --mode migrate --k3s-routes \
+python3 foundation/scripts/https.py plan --mode migrate --k3s-routes \
   --revision "$revision" --vault "$private_dir/https-inputs.vault" \
   --report "$private_dir/https-plan.json"
 ```
@@ -94,14 +94,14 @@ supported local routes must remain unchanged.
 Within 30 minutes, apply that exact plan:
 
 ```bash
-python3 scripts/infra/https.py apply --mode migrate --k3s-routes \
+python3 foundation/scripts/https.py apply --mode migrate --k3s-routes \
   --revision "$revision" --vault "$private_dir/https-inputs.vault" \
   --review "$private_dir/https-plan.json" \
   --report "$private_dir/https-apply.json"
-python3 scripts/infra/https.py verify --mode migrate --k3s-routes \
+python3 foundation/scripts/https.py verify --mode migrate --k3s-routes \
   --revision "$revision" --vault "$private_dir/https-inputs.vault" \
   --report "$private_dir/https-verify.json"
-python3 scripts/infra/https.py plan --mode migrate --k3s-routes \
+python3 foundation/scripts/https.py plan --mode migrate --k3s-routes \
   --revision "$revision" --vault "$private_dir/https-inputs.vault" \
   --report "$private_dir/https-repeat-plan.json"
 ```
@@ -160,7 +160,7 @@ For an intentional change, keep Jenkins main/platform jobs idle throughout:
    current configuration with its existing CA. Retain the printed archive path.
 
 ```bash
-python3 scripts/infra/operation-lock.py -- /usr/bin/sudo.ws /bin/sh -eu -c '
+python3 foundation/scripts/operation-lock.py -- /usr/bin/sudo.ws /bin/sh -eu -c '
   state=/var/lib/battlefield-https
   test -d "$state"
   test ! -L "$state"
@@ -230,7 +230,7 @@ Ansible handling of literal private JSON values.
 On the libvirt controller, use the existing pinned Ubuntu 26.04 image:
 
 ```bash
-python3 scripts/infra/rehearse-https.py \
+python3 foundation/scripts/rehearse-https.py \
   --image /private/pinned-ubuntu-26.04.img \
   --evidence-dir /private/new-https-evidence
 ```

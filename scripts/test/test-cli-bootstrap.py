@@ -14,7 +14,7 @@ from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location('cli_bootstrap', ROOT / 'scripts/infra/cli-bootstrap.py')
+spec = importlib.util.spec_from_file_location('cli_bootstrap', ROOT / 'foundation/scripts/cli-bootstrap.py')
 cli = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cli)
 boundary = cli.boundary
@@ -29,7 +29,7 @@ def config(bundle='/private/bundle'):
 
 
 def network():
-    tree = ET.fromstring((ROOT / 'infra/deploy/agent-vm/network.xml').read_text())
+    tree = ET.fromstring((ROOT / 'foundation/agent-vm/network.xml').read_text())
     ET.SubElement(tree, 'uuid').text = UUID
     return tree
 
@@ -146,12 +146,12 @@ class CLIBootstrapTests(unittest.TestCase):
             self.assertEqual(helper['sha256'],boundary.sha(b'older installed isolation.py'))
             del guest['isolation_script']
             fresh=cli.guest_file_entries(guest,types.SimpleNamespace(private_file=Path))
-            self.assertEqual(next(item for item in fresh if item['dest'].endswith('verify-agent-isolation.py'))['src'],str(ROOT/'scripts/ops/verify-agent-isolation.py'))
+            self.assertEqual(next(item for item in fresh if item['dest'].endswith('verify-agent-isolation.py'))['src'],str(ROOT/'foundation/scripts/verify-agent-isolation.py'))
 
     def test_version_failure_summary_contains_only_validated_labels(self):
         errors = types.ModuleType('ansible.errors'); errors.AnsibleFilterError = ValueError
         with patch.dict(sys.modules, {'ansible.errors': errors}):
-            module = cli.load('cli_version_filter', ROOT / 'infra/ansible/filter_plugins/cli_bootstrap.py')
+            module = cli.load('cli_version_filter', ROOT / 'foundation/ansible/filter_plugins/cli_bootstrap.py')
         item={'id':'codex-test','supportedVersionPrefix':'codex-cli 0.155.'}
         result=module.version_failures([{'item':item,'rc':1,'stdout':'private stdout','stderr':'private stderr'}])
         self.assertEqual(result,[{'id':'codex-test','expected':'codex-cli 0.155.'}])
@@ -173,7 +173,7 @@ class CLIBootstrapTests(unittest.TestCase):
                 cli.host_files(value)
 
     def test_firewall_adoption_tolerates_comments_whitespace_and_counters_only(self):
-        desired = (ROOT / 'infra/deploy/agent-vm/host/firewall.nft').read_text()
+        desired = (ROOT / 'foundation/agent-vm/host/firewall.nft').read_text()
         live = '\n'.join(line for line in desired.splitlines() if not line.startswith(('add ', 'flush ')))
         live = live.replace('counter ', 'counter packets 14 bytes 1200 ')
         self.assertTrue(boundary.nft_equivalent(live, desired))
@@ -194,7 +194,7 @@ class CLIBootstrapTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'redirected'): cli.host_files(value)
 
     def test_live_and_persistent_vm_boundary_identity(self):
-        expected = (ROOT / 'infra/deploy/agent-vm/filter.xml').read_text()
+        expected = (ROOT / 'foundation/agent-vm/filter.xml').read_text()
         live_domain=domain(); live_domain.set('type','kvm'); live_domain.set('id','7')
         nic=live_domain.find('devices/interface'); nic.find('source').set('bridge','bf-agent0'); nic.find('source').set('portid',UUID)
         ET.SubElement(nic,'target',dev='vnet9'); ET.SubElement(nic,'alias',name='net0')
@@ -290,7 +290,7 @@ class CLIBootstrapTests(unittest.TestCase):
 
 
     def test_guest_unit_preserves_worker_boundary_and_rejects_credential_injection(self):
-        unit = (ROOT / 'infra/deploy/agent-vm/worker.service').read_text()
+        unit = (ROOT / 'foundation/agent-vm/worker.service').read_text()
         cli.validate_guest_unit(unit)
         for modified in [unit.replace('User=battlefield-worker','User=root'),
                          unit+'\nExecStartPre=/bin/sh\n', unit+'\nEnvironment=SECRET=value\n',
@@ -300,7 +300,7 @@ class CLIBootstrapTests(unittest.TestCase):
     def test_guest_inputs_reject_application_secrets_and_premature_enablement(self):
         errors = types.ModuleType('ansible.errors'); errors.AnsibleFilterError = ValueError
         with patch.dict(sys.modules, {'ansible.errors': errors}):
-            module = cli.load('cli_input_filter', ROOT / 'infra/ansible/filter_plugins/cli_bootstrap.py')
+            module = cli.load('cli_input_filter', ROOT / 'foundation/ansible/filter_plugins/cli_bootstrap.py')
         env = 'BATTLEFIELD_AGENT_SECRET='+'a'*32+'\nBATTLEFIELD_ENV=production\nBATTLEFIELD_CLI_ISOLATION_VERIFIED=false\n'
         cfg = {'ai': {'mcpUrl':'http://192.168.234.1:18084/mcp','agentHealthAddress':'127.0.0.1:8083',
                       'agentConcurrency':1,'profiles':[{'id':'codex-test','supportedVersionPrefix':'codex-cli 0.155.','runtime':'cli','provider':'codex-cli','enabled':False}]}}
@@ -344,7 +344,7 @@ class CLIBootstrapTests(unittest.TestCase):
             {'ansible.builtin.assert':{'that':'failures | length == 0','fail_msg':'CLI version check failed: {{ failures }}'}}]}]
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/'versions.json'; path.write_text(json.dumps(play))
-            env=dict(os.environ,ANSIBLE_CONFIG=str(ROOT/'infra/ansible/ansible.cfg'),ANSIBLE_FILTER_PLUGINS=str(ROOT/'infra/ansible/filter_plugins'))
+            env=dict(os.environ,ANSIBLE_CONFIG=str(ROOT/'foundation/ansible/ansible.cfg'),ANSIBLE_FILTER_PLUGINS=str(ROOT/'foundation/ansible/filter_plugins'))
             process=subprocess.run([os.environ['BATTLEFIELD_TEST_ANSIBLE_BIN']+'/ansible-playbook','-i','localhost,',str(path)],
                                    capture_output=True,text=True,env=env,timeout=60)
             output=process.stdout+process.stderr
@@ -363,8 +363,8 @@ class CLIBootstrapTests(unittest.TestCase):
                      "cli_env | cli_guest_inputs_valid(cli_config, false, ['codex', 'codex-code-mode-host'])"]},'no_log':True}]}]
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/'filter.json'; path.write_text(json.dumps(play))
-            environment=dict(os.environ, ANSIBLE_CONFIG=str(ROOT/'infra/ansible/ansible.cfg'),
-                             ANSIBLE_FILTER_PLUGINS=str(ROOT/'infra/ansible/filter_plugins'))
+            environment=dict(os.environ, ANSIBLE_CONFIG=str(ROOT/'foundation/ansible/ansible.cfg'),
+                             ANSIBLE_FILTER_PLUGINS=str(ROOT/'foundation/ansible/filter_plugins'))
             process=subprocess.run([os.environ['BATTLEFIELD_TEST_ANSIBLE_BIN']+'/ansible-playbook','-i','localhost,',str(path)],
                                    capture_output=True,text=True,env=environment,timeout=60)
             self.assertEqual(process.returncode,0,process.stdout+process.stderr)
@@ -377,7 +377,7 @@ class GuardModuleTests(unittest.TestCase):
             pass
         contract=config()['host'] if kind=='host' else {'machine_id':'a'*32,'domain_uuid':UUID}
         params={'kind':kind,'contract':contract,'files':[{'dest':'/etc/battlefield-agent/firewall.nft' if kind=='host' else '/etc/battlefield-agent/config.yaml'}],
-                'filter_xml':(ROOT/'infra/deploy/agent-vm/filter.xml').read_text(),'firewall':'expected firewall',
+                'filter_xml':(ROOT/'foundation/agent-vm/filter.xml').read_text(),'firewall':'expected firewall',
                 'adopt_existing':changes.get('adopt',False),'verify':changes.get('verify',False)}
         result={'owned':changes.get('owned',True),'changes':[],'content_changes':changes.get('content_changes',[]),'marker':{}}
         network_xml=ET.tostring(network(),encoding='unicode')
@@ -406,7 +406,7 @@ class GuardModuleTests(unittest.TestCase):
         def read(path,*args,**kw):
             return changes.get('machine_id','a'*32) if str(path)=='/etc/machine-id' else changes.get('domain_uuid',UUID)
         with patch.dict(sys.modules,modules):
-            guard=cli.load('cli_guard_test',ROOT/'infra/ansible/library/battlefield_cli_guard.py')
+            guard=cli.load('cli_guard_test',ROOT/'foundation/ansible/library/battlefield_cli_guard.py')
         with patch.object(Path,'read_text',read), patch.object(Path,'exists',return_value=changes.get('home',False)), \
              patch.object(Path,'is_symlink',return_value=changes.get('masked_squid',False)), \
              patch.object(Path,'readlink',return_value=Path(changes.get('mask_target','/dev/null'))), patch.object(Path,'lstat',return_value=types.SimpleNamespace(st_mode=0o040755,st_uid=changes.get('home_uid',1001))), \

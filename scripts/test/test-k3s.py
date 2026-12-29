@@ -26,12 +26,12 @@ def module(name, path):
     return loaded
 
 
-k3s = module('k3s', 'scripts/infra/k3s.py')
-storage = module('storage', 'infra/ansible/roles/k3s_storage/files/storage.py')
-guest = module('guest', 'infra/ansible/roles/k3s_runtime/files/guest.py')
-firewall = module('firewall', 'infra/ansible/roles/k3s_runtime/files/firewall.py')
-seed = module('seed', 'scripts/infra/seed-platform.py')
-rehearsal = module('rehearsal', 'scripts/infra/rehearse-k3s.py')
+k3s = module('k3s', 'foundation/scripts/k3s.py')
+storage = module('storage', 'foundation/ansible/roles/k3s_storage/files/storage.py')
+guest = module('guest', 'foundation/ansible/roles/k3s_runtime/files/guest.py')
+firewall = module('firewall', 'foundation/ansible/roles/k3s_runtime/files/firewall.py')
+seed = module('seed', 'services/scripts/seed-platform.py')
+rehearsal = module('rehearsal', 'foundation/scripts/rehearse-k3s.py')
 fixture = module('fixture', 'scripts/test/k3s-registry-fixture.py')
 
 
@@ -132,7 +132,7 @@ class StorageTests(unittest.TestCase):
                 storage.fstab_content(text, self.expected['fs_uuid'])
 
     def test_identity_survives_vm_os_replacement_but_not_volume_relocation(self):
-        settings = json.loads((ROOT / 'infra/k3s/settings.json').read_text())
+        settings = json.loads((ROOT / 'foundation/k3s/settings.json').read_text())
         host = {'machine_id': 'host', 'data_uuid': 'partition', 'gateway': '192.168.235.1'}
         conn = {'domain_uuid': 'old', 'data_volume': '/data/volume', 'address': '192.168.235.10'}
         first = k3s.config.contract(host, conn, 8 * 1024**3, settings, {'schema': 1})
@@ -178,7 +178,7 @@ class FirewallTests(unittest.TestCase):
 
 class ConfigurationTests(unittest.TestCase):
     def setUp(self):
-        self.settings = json.loads((ROOT / 'infra/k3s/settings.json').read_text())
+        self.settings = json.loads((ROOT / 'foundation/k3s/settings.json').read_text())
 
     def test_networks_do_not_overlap_host_vm_or_kind(self):
         self.assertEqual(self.settings, k3s.config.validate(self.settings, ['192.168.235.0/24', '172.18.0.0/16', '10.244.0.0/16']))
@@ -205,7 +205,7 @@ class ConfigurationTests(unittest.TestCase):
         binary = Path(os.environ.get('BATTLEFIELD_TEST_ANSIBLE_BIN') or k3s.bootstrap.tools_bin()) / 'python'
         code = r"""
 import importlib.util,json
-s=importlib.util.spec_from_file_location('filters','infra/ansible/filter_plugins/k3s_platform.py')
+s=importlib.util.spec_from_file_location('filters','foundation/ansible/filter_plugins/k3s_platform.py')
 m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
 doc={'apiVersion':'batch/v1','kind':'Job','metadata':{'name':'eg-gateway-helm-certgen','namespace':'envoy-gateway-system'},
      'spec':{'ttlSecondsAfterFinished':30,'template':{'spec':{'containers':[{'name':'cert','image':'official:v1'}]}}}}
@@ -223,7 +223,7 @@ for ttl in (False,True):
  try:m.controller_manifest(json.dumps(doc))
  except ValueError:pass
  else:raise ValueError('Unknown job lifecycle silently adopted')
-s=importlib.util.spec_from_file_location('manifest','infra/ansible/library/battlefield_k3s_manifest.py')
+s=importlib.util.spec_from_file_location('manifest','foundation/ansible/library/battlefield_k3s_manifest.py')
 m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
 hunk='@@ -1,3 +1,3 @@\n context\n--- /tmp/payload\n-old\n+++ /tmp/payload\n+new\n'
 def diff(root,stamp='',command=False,name='apps.v1.Deployment.ns.probe'):
@@ -254,7 +254,7 @@ if m.stable_diff(diff('/tmp/one'))==m.stable_diff(diff('/tmp/one',name='apps.v1.
     def test_all_jobs_use_trusted_main_without_automatic_triggers(self):
         import xml.etree.ElementTree as ET
         job = ET.fromstring(seed.job_xml('k3s'))
-        self.assertEqual(job.findtext('.//scriptPath'), 'infra/jenkins/Jenkinsfile.k3s')
+        self.assertEqual(job.findtext('.//scriptPath'), 'services/jenkins/Jenkinsfile.k3s')
         self.assertEqual(job.findtext('.//hudson.plugins.git.BranchSpec/name'), '*/main')
         self.assertFalse(list(job.find('triggers')))
 
@@ -391,7 +391,7 @@ done
             root = Path(tmp)
             for name in ('bin', 'private', 'home/.config/autonomous-battlefield/production'):
                 (root / name).mkdir(parents=True)
-            (root / 'scripts').symlink_to(ROOT / 'scripts')
+            (root / 'foundation').symlink_to(ROOT / 'foundation')
             (root / 'bin/python3').write_text(python)
             (root / 'bin/python3').chmod(0o755)
             inputs = {name: root / name for name in ('PLATFORM_INVENTORY', 'PLATFORM_VAULT_PASSWORD', 'PLATFORM_SUDO_PASSWORD')}
@@ -407,7 +407,7 @@ done
                     record.write_text(json.dumps({'backend': 'ghcr.io/twh09/autonomous-battlefield-backend@sha256:' + delivered * 64}))
                     record.chmod(0o600)
                 with self.subTest(delivered=delivered):
-                    result = subprocess.run(['bash', str(ROOT / 'scripts/ci/run-k3s.sh')], cwd=root, env=environment,
+                    result = subprocess.run(['bash', str(ROOT / 'foundation/scripts/run-k3s.sh')], cwd=root, env=environment,
                                             capture_output=True, text=True, timeout=30)
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(json.loads((root / 'seen.json').read_text()), {
@@ -435,7 +435,7 @@ done
             with self.subTest(drift=drift), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 args = argparse.Namespace(action='plan', revision='a' * 40, receipt=root / 'receipt', report=root / 'plan.json',
-                    registry_file=root / 'registry.json', settings=ROOT / 'infra/k3s/settings.json')
+                    registry_file=root / 'registry.json', settings=ROOT / 'foundation/k3s/settings.json')
                 creds = {'username': 'fixture', 'password': 'synthetic-private',
                     'probe_image': 'ghcr.io/twh09/autonomous-battlefield-backend@sha256:' + 'a' * 64}
                 k3s.tools.atomic(args.registry_file, json.dumps(creds).encode())
@@ -449,7 +449,7 @@ done
                 machine.virsh.return_value = ''
                 machine.connection.return_value = {'address': '192.168.235.10', 'domain_uuid': 'vm', 'data_volume': '/data/volume'}
                 machine.state_digest.return_value = 'stable-state'
-                pins = json.loads((ROOT / 'infra/k3s/pins.json').read_text())
+                pins = json.loads((ROOT / 'foundation/k3s/pins.json').read_text())
                 calls = []
                 def action(name, *_args):
                     calls.append(name)

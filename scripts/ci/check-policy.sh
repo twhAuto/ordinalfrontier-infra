@@ -42,7 +42,7 @@ check 'Kubernetes configuration scan' trivy-kubernetes.json docker run --rm \
 check 'Kubernetes schemas' kubeconform.txt docker run --rm --interactive "${KUBECONFORM_IMAGE}" \
   -strict -summary -ignore-missing-schemas <"${manifests}"
 check 'Workload policy' conftest.json docker run --rm --network none \
-  --volume "${project_dir}/infra/deploy/policy/kubernetes:/policy:ro" --volume "${artifact_dir}:/reports:ro" \
+  --volume "${project_dir}/delivery/policy/kubernetes:/policy:ro" --volume "${artifact_dir}:/reports:ro" \
   "${CONFTEST_IMAGE}" test /reports/rendered-manifests.yaml --policy /policy --all-namespaces --output json
 
 exit "${failure}"

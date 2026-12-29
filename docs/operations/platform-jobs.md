@@ -3,7 +3,7 @@
 `battlefield-platform/host` is a separate, manually started Jenkins job for the
 existing Ansible host foundation and optional data partition. Neither a merge into
 `main` nor application delivery runs it. The job reads
-[`infra/jenkins/Jenkinsfile.platform`](../../infra/jenkins/Jenkinsfile.platform) from trusted `main` and runs
+[`services/jenkins/Jenkinsfile.platform`](../../services/jenkins/Jenkinsfile.platform) from trusted `main` and runs
 locally as the registered operator on `battlefield-production`. The SSH
 private key stays on the workstation.
 
@@ -43,7 +43,7 @@ external administration work; a job cannot reliably rebuild its own controller.
 Substitute the registered host, operator and data partition ([registered facts](server-rebuild-contract.md#registered-facts)):
 
 ```bash
-python3 scripts/infra/setup-platform.py \
+python3 services/scripts/setup-platform.py \
   --host <host> --user <operator> \
   --identity-file "$HOME/.ssh/battlefield-automation" \
   --data-uuid <data-uuid> \
@@ -75,7 +75,7 @@ or a manually established loopback SSH tunnel. Public CA paths require validatio
 on the host before using that lower-level procedure.
 
 Required plugin versions tested on Jenkins 2.568.3 are recorded in
-[`platform-plugins.json`](../../infra/jenkins/platform-plugins.json).
+[`platform-plugins.json`](../../services/jenkins/platform-plugins.json).
 `--install-plugins` installs missing plugins using those pins and Jenkins dependency
 resolution; it preserves installed versions. Setup also calls the Jenkins
 Declarative validator. Missing/inactive
@@ -93,13 +93,13 @@ application:
 
 | Job | Script path |
 | --- | --- |
-| `battlefield-platform/host` | `infra/jenkins/Jenkinsfile.platform` |
-| `battlefield-platform/vm` | `infra/jenkins/Jenkinsfile.vm` |
-| `battlefield-platform/k3s` | `infra/jenkins/Jenkinsfile.k3s` |
-| `battlefield-platform/cli` | `infra/jenkins/Jenkinsfile.cli` |
-| `battlefield-platform/delivery` | `infra/jenkins/Jenkinsfile.delivery` |
-| `battlefield-platform/load` | `infra/jenkins/Jenkinsfile.load` |
-| `battlefield-platform/observability` | `infra/jenkins/Jenkinsfile.observability` |
+| `battlefield-platform/host` | `services/jenkins/Jenkinsfile.platform` |
+| `battlefield-platform/vm` | `services/jenkins/Jenkinsfile.vm` |
+| `battlefield-platform/k3s` | `services/jenkins/Jenkinsfile.k3s` |
+| `battlefield-platform/cli` | `services/jenkins/Jenkinsfile.cli` |
+| `battlefield-platform/delivery` | `services/jenkins/Jenkinsfile.delivery` |
+| `battlefield-platform/load` | `services/jenkins/Jenkinsfile.load` |
+| `battlefield-platform/observability` | `services/jenkins/Jenkinsfile.observability` |
 | `battlefield-assurance` | `infra/jenkins/Jenkinsfile.assurance` |
 
 Repository moves do not update existing Jenkins job configuration automatically.

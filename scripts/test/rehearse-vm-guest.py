@@ -24,7 +24,7 @@ def run(*command, **kwargs):
 
 
 def load_vm():
-    spec = importlib.util.spec_from_file_location('vm', ROOT / 'scripts/infra/vm.py')
+    spec = importlib.util.spec_from_file_location('vm', ROOT / 'foundation/scripts/vm.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -33,7 +33,7 @@ def load_vm():
 def operation(action, label, replace=False):
     directory = PRIVATE / label
     directory.mkdir(mode=0o700, exist_ok=True)
-    command = [sys.executable, str(ROOT / 'scripts/infra/vm.py'), action, '--revision', run('git', '-C', str(ROOT), 'rev-parse', 'HEAD'),
+    command = [sys.executable, str(ROOT / 'foundation/scripts/vm.py'), action, '--revision', run('git', '-C', str(ROOT), 'rev-parse', 'HEAD'),
                '--inventory', str(PRIVATE / 'inventory.json'), '--config', str(PRIVATE / 'vm.json'),
                '--become-password-file', str(PRIVATE / 'sudo'), '--vault-password-file', str(PRIVATE / 'vault'),
                '--receipt', str(directory / 'receipt.json'), '--report', str(EVIDENCE / (label + '-' + action + '.json'))]
@@ -104,9 +104,9 @@ def main():
     run('sudo', 'udevadm', 'settle')
     run('sudo', 'mkfs.ext4', '-F', '/dev/vdb1')
     uuid = run('sudo', 'blkid', '-s', 'UUID', '-o', 'value', '/dev/vdb1')
-    run('sudo', 'python3', str(ROOT / 'infra/ansible/roles/data_storage/files/storage.py'), 'apply', uuid, '/srv/battlefield-data', os.environ['USER'])
+    run('sudo', 'python3', str(ROOT / 'foundation/ansible/roles/data_storage/files/storage.py'), 'apply', uuid, '/srv/battlefield-data', os.environ['USER'])
     run('sudo', 'mkdir', '-p', '/etc/battlefield-data-storage', '/etc/libvirt/hooks/qemu.d')
-    run('sudo', 'install', '-m', '0755', str(ROOT / 'infra/ansible/roles/data_storage/files/storage.py'), '/etc/battlefield-data-storage/guard.py')
+    run('sudo', 'install', '-m', '0755', str(ROOT / 'foundation/ansible/roles/data_storage/files/storage.py'), '/etc/battlefield-data-storage/guard.py')
     hook = '#!/bin/sh\n[ "$1" = battlefield-k3s ] || exit 0\ncase "$2" in prepare|restore|migrate) exec /usr/bin/python3 /etc/battlefield-data-storage/guard.py guard ' + uuid + ' /srv/battlefield-data ' + os.environ['USER'] + ' ;; esac\n'
     (PRIVATE / 'hook').write_text(hook)
     run('sudo', 'install', '-m', '0755', str(PRIVATE / 'hook'), '/etc/libvirt/hooks/qemu.d/50-battlefield-data-storage')
@@ -115,7 +115,7 @@ def main():
                  'identity_file': str(PRIVATE / 'unused'), 'machine_id': Path('/etc/machine-id').read_text().strip(),
                  'data_uuid': uuid, 'data_mount': '/srv/battlefield-data'}
     (PRIVATE / 'inventory.json').write_text(json.dumps(inventory))
-    config = json.loads((ROOT / 'infra/libvirt/vm.json').read_text())
+    config = json.loads((ROOT / 'foundation/libvirt/vm.json').read_text())
     config.update(cpus=1, memory_mib=2048, os_gib=12, data_gib=4, reserve_gib=2)
     (PRIVATE / 'vm.json').write_text(json.dumps(config))
     (PRIVATE / 'sudo').write_text('synthetic-unused-password')
@@ -154,7 +154,7 @@ def main():
     guest('sudo mount /dev/disk/by-id/virtio-battlefield-k3s-data /mnt && test "$(cat /mnt/ab126-marker)" = retained && sudo umount /mnt')
     snapshot = sorted((STATE / 'recovery').glob('*.vault'))[-1]
     (STATE / 'terraform.tfstate').rename(PRIVATE / 'saved-state.json')
-    run(sys.executable, str(ROOT / 'scripts/infra/vm-state.py'), 'restore', '--inventory', str(PRIVATE / 'inventory.json'),
+    run(sys.executable, str(ROOT / 'foundation/scripts/vm-state.py'), 'restore', '--inventory', str(PRIVATE / 'inventory.json'),
         '--bundle', str(snapshot), '--vault-password-file', str(PRIVATE / 'vault'), timeout=180)
     if json.loads((STATE / 'terraform.tfstate').read_text()) != json.loads((PRIVATE / 'saved-state.json').read_text()):
         raise ValueError('Recovered Terraform state differs from the saved state')

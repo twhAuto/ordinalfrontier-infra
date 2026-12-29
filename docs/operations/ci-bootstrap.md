@@ -27,7 +27,7 @@ administrator ([registered facts](server-rebuild-contract.md#registered-facts)).
 Before registration, confirm the server is the supported native Jenkins layout:
 
 1. Compare its installed Jenkins core and installed required plugins with
-   `infra/jenkins/controller-lock.json`. Missing required plugins can be installed
+   `services/jenkins/controller-lock.json`. Missing required plugins can be installed
    by this role; existing required plugins must already match their pins. Additional
    unrelated plugins remain.
 2. Ensure the owned `battlefield-platform` folder and the credentials listed under
@@ -47,11 +47,11 @@ read-only inventory, but that inventory does not replace the current preflight.
 
 ```bash
 private_dir="$HOME/.config/autonomous-battlefield/server"
-./scripts/infra/server.sh ci-register
-./scripts/infra/server.sh seal \
+./foundation/scripts/server.sh ci-register
+./foundation/scripts/server.sh seal \
   --files "$private_dir/ci-files.json" \
   --vault "$private_dir/ci-inputs.vault"
-./scripts/infra/server.sh ci-plan --vault "$private_dir/ci-inputs.vault"
+./foundation/scripts/server.sh ci-plan --vault "$private_dir/ci-inputs.vault"
 ```
 
 Registration creates `ci.json` and `ci-files.json` outside Git. It binds the
@@ -72,9 +72,9 @@ Review the plan, host identity, URL, pinned release and maintenance scope. Then,
 from the same external terminal:
 
 ```bash
-./scripts/infra/server.sh ci-apply --vault "$private_dir/ci-inputs.vault"
-./scripts/infra/server.sh ci-verify --vault "$private_dir/ci-inputs.vault"
-./scripts/infra/server.sh ci-plan --vault "$private_dir/ci-inputs.vault"
+./foundation/scripts/server.sh ci-apply --vault "$private_dir/ci-inputs.vault"
+./foundation/scripts/server.sh ci-verify --vault "$private_dir/ci-inputs.vault"
+./foundation/scripts/server.sh ci-plan --vault "$private_dir/ci-inputs.vault"
 ```
 
 The final plan should report `needs_maintenance: false`. An unchanged second
@@ -90,7 +90,7 @@ human-readable maintenance scope.
 
 | Component | Automation |
 | --- | --- |
-| Controller | Native Jenkins Debian service, `/var/lib/jenkins`, Java 21; checksum-pinned core and complete plugin dependency closure in `infra/jenkins/controller-lock.json` |
+| Controller | Native Jenkins Debian service, `/var/lib/jenkins`, Java 21; checksum-pinned core and complete plugin dependency closure in `services/jenkins/controller-lock.json` |
 | Configuration as Code | Built-in executors set to zero and the registered root URL; no replacement lists for users, security realms, nodes, jobs or credentials |
 | Agent | Existing `battlefield-local` identity, four executors, `battlefield-production`/`local-kind` labels, operator user service and persistent workspace; enrollment is automatic |
 | Toolchain | Pinned Go, Node and kubectl under `/opt/battlefield-ci/tools`; Docker/Buildx/Compose, Java, `age` for encrypted migration dumps and Chromium OS libraries; Playwright's browser version remains owned by the frontend lockfile |

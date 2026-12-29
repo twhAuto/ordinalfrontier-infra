@@ -9,7 +9,7 @@ import unittest
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("vm_host", ROOT / "scripts/ops/render-agent-vm-host.py")
+spec = importlib.util.spec_from_file_location("vm_host", ROOT / "foundation/scripts/render-agent-vm-host.py")
 vm_host = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(vm_host)
 
@@ -51,7 +51,7 @@ class HostBundleTests(unittest.TestCase):
     def test_cli_port_override_keeps_proxy_and_forward_matched(self):
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory) / "bundle"
-            result = subprocess.run([sys.executable, str(ROOT / "scripts/ops/render-agent-vm-host.py"),
+            result = subprocess.run([sys.executable, str(ROOT / "foundation/scripts/render-agent-vm-host.py"),
                 "--output", str(out), "--user", "operator", "--home", "/home/operator",
                 "--kubeconfig", "/private/kubeconfig", "--bridge-port", "30884"], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)

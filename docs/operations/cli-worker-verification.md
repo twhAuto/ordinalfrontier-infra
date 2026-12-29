@@ -290,7 +290,7 @@ with matching files and previously recorded isolation evidence.
    and only the intended Codex profile is enabled.
 2. In the host's private production `.env`, set that flag and
    `CODEX_CLI_PROFILE_AVAILABLE=true`, leaving Gemini and Claude false.
-3. Run `./scripts/ops/prepare-limited-production.sh`, which changes nothing live,
+3. Run `./delivery/scripts/prepare-limited-production.sh`, which changes nothing live,
    then start `battlefield-platform/delivery` to deploy the configuration.
    Keep initial profile access limited to administrators.
 4. Run one Codex-versus-Scripted battle. Check that the opening and tick 20 both
@@ -372,7 +372,7 @@ not cause repeated fallbacks. A successful single session does not establish thi
 If the VM cannot sustain the value, lower it and increase VM resources separately.
 
 For a fleet-wide reduction, set the database limit with
-`scripts/ops/ai-policy.sh cli-slots 1` and restore it the same way; see
+`delivery/scripts/ai-policy.sh cli-slots 1` and restore it the same way; see
 [limits and the stop switch](access.md#limits-and-the-stop-switch).
 
 Transport errors, HTTP 429 and server errors during claiming retry after

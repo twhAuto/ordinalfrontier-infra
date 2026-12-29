@@ -18,7 +18,7 @@ frontend = 'ghcr.io/test/frontend@sha256:' + 'c' * 64
 with tempfile.TemporaryDirectory(prefix='battlefield-verification-') as directory:
     tmp = Path(directory)
     project = tmp / 'project with spaces'
-    for name in ('scripts/cd/verify-registry-images.sh', 'scripts/ci/tool-versions.env'):
+    for name in ('delivery/scripts/verify-registry-images.sh', 'scripts/ci/tool-versions.env'):
         target = project / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(root / name, target)
@@ -63,7 +63,7 @@ else:
         assert (result.returncode == 0) == success, (result.stdout, result.stderr)
         return [json.loads(line) for line in log.read_text().splitlines()]
 
-    verify = 'scripts/cd/verify-registry-images.sh'
+    verify = 'delivery/scripts/verify-registry-images.sh'
     for settings in ({}, {'BACKEND_IMAGE_REVISION': revision, 'FRONTEND_IMAGE_REVISION': revision}):
         calls = run(verify, (backend, frontend), **settings)
         signatures = [call for call in calls if 'verify' in call]

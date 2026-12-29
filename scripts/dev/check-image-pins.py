@@ -2,7 +2,7 @@
 """Report whether each pinned image still matches its recorded tag.
 
 Run on demand before the image refresh in the supply-chain runbook. Pins are every
-`name:tag@sha256:<digest>` image in scripts/ci/tool-versions.env and the infra/deploy
+`name:tag@sha256:<digest>` image in scripts/ci/tool-versions.env and the Kubernetes
 manifests. For each, resolve the tag's current multi-platform index digest with
 `docker buildx imagetools inspect` and compare. Nothing is edited. Exit status: 0 when
 every pin is current, 1 when any pin is stale, 2 when a tag could not be resolved or no
@@ -34,7 +34,8 @@ def references(path: Path) -> list[tuple[int, str, str, str]]:
 
 def pinned_images():
     """Yield (path, line number, name, tag, digest) for every recorded image pin."""
-    for path in [ROOT / 'scripts/ci/tool-versions.env', *sorted(ROOT.glob('infra/deploy/**/*.y*ml'))]:
+    manifests = (path for folder in ('delivery', 'environments', 'services') for path in (ROOT / folder).rglob('*.y*ml'))
+    for path in [ROOT / 'scripts/ci/tool-versions.env', *sorted(manifests)]:
         if path.is_file():
             yield from ((path, *pin) for pin in references(path))
 

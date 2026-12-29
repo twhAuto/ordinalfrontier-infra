@@ -15,9 +15,9 @@ import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / 'scripts/lib'))
+sys.path.insert(0, str(ROOT / 'delivery/lib'))
 import access_service
-spec = importlib.util.spec_from_file_location('verify', ROOT / 'scripts/ops/verify-access-service.py')
+spec = importlib.util.spec_from_file_location('verify', ROOT / 'delivery/scripts/verify-access-service.py')
 verify = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(verify)
 ORIGIN = 'https://play.example.com'
@@ -72,7 +72,7 @@ class CredentialsTests(unittest.TestCase):
             path.write_text(json.dumps(data))
             path.chmod(0o600)
             base = f'BATTLEFIELD_AUTH_MODE=cloudflare\nBATTLEFIELD_PUBLIC_ORIGIN={ORIGIN}\n'
-            command = [sys.executable, str(ROOT/'scripts/lib/access_service.py'), '--origin', ORIGIN, '--application', str(app)]
+            command = [sys.executable, str(ROOT/'delivery/lib/access_service.py'), '--origin', ORIGIN, '--application', str(app)]
             for client_id, success in [(CLIENT_ID, True), ('', False), ('c'*32+'.access', False)]:
                 app.write_text(base + f'BATTLEFIELD_ACCESS_CI_CLIENT_ID={client_id}\n')
                 result = subprocess.run(command, env={**os.environ, 'BATTLEFIELD_ACCESS_SERVICE_TOKEN_FILE':str(path)}, capture_output=True, text=True)

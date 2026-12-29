@@ -18,7 +18,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location('observability', ROOT / 'scripts/infra/observability.py')
+spec = importlib.util.spec_from_file_location('observability', ROOT / 'services/scripts/observability.py')
 observability = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(observability)
 lock = observability.platform.lock
@@ -57,7 +57,8 @@ class Cluster(observability.Monitoring):
         self.rollout_fails = self.check_fails = False
         self.not_ready, self.surging = set(), set()
 
-    def script(self, name, *arguments, fd=None, **options):
+    def script(self, path, *arguments, fd=None, **options):
+        name = Path(path).name
         self.calls.append((name, *arguments[:1]))
         if arguments[0] == 'render':
             for part, items in self.files.items():
@@ -295,7 +296,7 @@ class OperationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'application is not installed yet'):
             self.run_action('plan')
         self.cluster.namespaces.add('battlefield')
-        holder = subprocess.Popen([sys.executable, str(ROOT / 'scripts/infra/operation-lock.py'), '--', 'sh', '-c', 'echo held; read line'],
+        holder = subprocess.Popen([sys.executable, str(ROOT / 'foundation/scripts/operation-lock.py'), '--', 'sh', '-c', 'echo held; read line'],
                                   env=os.environ | {'HOME': str(self.directory)}, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         try:
             self.assertEqual(holder.stdout.readline(), b'held\n')
@@ -318,7 +319,7 @@ class EntryPointTests(unittest.TestCase):
 
     def test_plan_and_apply_need_a_revision_and_a_receipt(self):
         for arguments in (['plan'], ['apply', '--revision', REVISION], ['plan', '--receipt', 'receipt']):
-            result = subprocess.run([sys.executable, str(ROOT / 'scripts/infra/observability.py'), *arguments, '--report', 'unused'],
+            result = subprocess.run([sys.executable, str(ROOT / 'services/scripts/observability.py'), *arguments, '--report', 'unused'],
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 2)
             self.assertIn('require --revision and --receipt', result.stderr)
@@ -326,7 +327,7 @@ class EntryPointTests(unittest.TestCase):
 
 class PipelineTests(unittest.TestCase):
     def test_the_job_checks_out_main_before_credentials_and_applies_only_after_review(self):
-        pipeline = (ROOT / 'infra/jenkins/Jenkinsfile.observability').read_text()
+        pipeline = (ROOT / 'services/jenkins/Jenkinsfile.observability').read_text()
         order = [pipeline.index(text) for text in (
             "lock(resource: 'battlefield-production-platform')", 'timeout(time: 60', "choices: ['verify', 'plan', 'apply']",
             "env.JOB_NAME != 'battlefield-platform/observability' || env.CHANGE_ID", 'def source = checkout scm',

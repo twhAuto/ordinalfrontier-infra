@@ -11,11 +11,11 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-APPLY = 'scripts/cd/apply-kyverno-policy.sh'
+APPLY = 'delivery/scripts/apply-kyverno-policy.sh'
 FILES = (APPLY,
-         'infra/deploy/overlays/jenkins/kyverno/verify-images.yaml.template',
+         'delivery/policy/verify-images.yaml.template',
          'scripts/ci/tool-versions.env',
-         'scripts/lib/image-metadata.sh')
+         'delivery/lib/image-metadata.sh')
 MANIFEST = 'fixture kyverno install manifest\n'
 KUBECTL = '''#!/usr/bin/env python3
 import json, os, pathlib, sys
@@ -53,7 +53,7 @@ class KyvernoPolicyTests(unittest.TestCase):
         versions.write_text(re.sub(r'^KYVERNO_INSTALL_SHA256=.*$',
                                    'KYVERNO_INSTALL_SHA256=' + hashlib.sha256(MANIFEST.encode()).hexdigest(),
                                    versions.read_text(), count=1, flags=re.M))
-        (self.project / 'scripts/lib/deployment-environment.sh').write_text('battlefield_env_preflight() { :; }\n')
+        (self.project / 'delivery/lib/deployment-environment.sh').write_text('battlefield_env_preflight() { :; }\n')
         bins = tmp / 'bin'
         bins.mkdir()
         for name, text in (('kubectl', KUBECTL), ('curl', CURL)):

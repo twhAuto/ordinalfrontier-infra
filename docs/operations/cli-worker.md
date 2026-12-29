@@ -15,7 +15,7 @@ which their selectable models need.
 
 Application delivery does not touch the VM. The manually started Jenkins job
 `battlefield-platform/cli` keeps all of this in order. It runs
-[`scripts/infra/cli-worker.py`](../../scripts/infra/cli-worker.py) on
+[`foundation/scripts/cli-worker.py`](../../foundation/scripts/cli-worker.py) on
 `battlefield-production` as the registered operator. It needs the CLI VM and guest
 already registered through [CLI VM provisioning](cli-vm-platform.md) and
 [CLI bootstrap](cli-bootstrap.md).
@@ -29,7 +29,7 @@ key and authorize the automation key once:
 ```bash
 eval "$(ssh-agent -s)"
 ssh-add -t 10m "$HOME/.ssh/battlefield-vm-admin"
-python3 scripts/infra/cli-worker.py authorize
+python3 foundation/scripts/cli-worker.py authorize
 ```
 
 This creates `~/.ssh/battlefield-cli-automation` (mode 0600, no passphrase) and adds
@@ -47,7 +47,7 @@ unit below starts it automatically.
 Create the job with the existing platform installer from a checkout of `main`. `--jobs-only` reuses the folder credentials and starts no build:
 
 ```bash
-python3 scripts/infra/seed-platform.py --jobs-only
+python3 services/scripts/seed-platform.py --jobs-only
 ```
 
 It asks privately for a Jenkins API token (`--token-file` accepts a private file instead).

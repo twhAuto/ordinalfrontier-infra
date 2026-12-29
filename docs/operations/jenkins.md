@@ -34,9 +34,9 @@ including its keys and credential stores. Use the
 for changes that can stop the controller.
 
 The controller's plugins are pinned in
-[`infra/jenkins/controller-lock.json`](../../infra/jenkins/controller-lock.json),
+[`services/jenkins/controller-lock.json`](../../services/jenkins/controller-lock.json),
 and platform jobs add the pins in
-[`infra/jenkins/platform-plugins.json`](../../infra/jenkins/platform-plugins.json).
+[`services/jenkins/platform-plugins.json`](../../services/jenkins/platform-plugins.json).
 Keep Jenkins core and plugins patched through a reviewed pin and compatibility
 change; ordinary adoption preserves existing identities.
 
@@ -50,12 +50,12 @@ configuration by hand to match it.
 
 | Job | Definition | Trigger | Purpose |
 | --- | --- | --- | --- |
-| `autonomous-battlefield` (Multibranch) | [`repository.groovy`](../../infra/jenkins/repository.groovy), `Jenkinsfile` | Periodic repository scan every 2 minutes | PR verification for PRs into `dev` or `main`, and the release build of `main` |
-| `battlefield-assurance` | [`assurance.groovy`](../../infra/jenkins/assurance.groovy), `infra/jenkins/Jenkinsfile.assurance` on trusted `main` | Manual only | Modes `offline`, `failure-drills` and `provider-eval` |
+| `autonomous-battlefield` (Multibranch) | [`repository.groovy`](../../services/jenkins/repository.groovy), `Jenkinsfile` | Periodic repository scan every 2 minutes | PR verification for PRs into `dev` or `main`, and the release build of `main` |
+| `battlefield-assurance` | [`assurance.groovy`](../../services/jenkins/assurance.groovy), `infra/jenkins/Jenkinsfile.assurance` on trusted `main` | Manual only | Modes `offline`, `failure-drills` and `provider-eval` |
 | `battlefield-platform/delivery` | [Platform jobs](platform-jobs.md) | Check of the [release pin](#release-pin) every 2 minutes, or manual | Deployment of the pinned release to production |
 | `battlefield-platform/load` | [Platform jobs](platform-jobs.md) | Manual only | [Load test](#production-k6-and-zap) of production |
 | Other `battlefield-platform/*` | [Platform jobs](platform-jobs.md) | Manual only | Reviewed host, VM, K3s, CLI worker and monitoring plan/apply/verify |
-| `ordinalfrontier-infra` (Multibranch) | [`seed-pull-request-job.py`](../../scripts/infra/seed-pull-request-job.py), [`Jenkinsfile`](../../Jenkinsfile) | Periodic repository scan every 2 minutes | [Checks of pull requests](#pull-requests-of-this-repository) in this repository |
+| `ordinalfrontier-infra` (Multibranch) | [`seed-pull-request-job.py`](../../services/scripts/seed-pull-request-job.py), [`Jenkinsfile`](../../Jenkinsfile) | Periodic repository scan every 2 minutes | [Checks of pull requests](#pull-requests-of-this-repository) in this repository |
 
 The platform jobs and `ordinalfrontier-infra` read this repository. The other two read
 `autonomous_battlefield`.
@@ -114,7 +114,7 @@ Then run this in another. It starts no build, and stops if somebody else made a 
 same name:
 
 ```bash
-python3 scripts/infra/seed-pull-request-job.py --token-file /absolute/private/path
+python3 services/scripts/seed-pull-request-job.py --token-file /absolute/private/path
 ```
 
 ### Assurance job
@@ -126,12 +126,12 @@ explicit bounds.
 
 #### AWS promotion limits
 
-[`promote-to-ecr.sh`](../../scripts/cd/promote-to-ecr.sh) copies verified image subjects
+[`promote-to-ecr.sh`](../../delivery/scripts/promote-to-ecr.sh) copies verified image subjects
 and their evidence to ECR. No job runs it, and it does not choose a release itself: set
 `BUILD_IMAGES_FILE` to the `images.env` of the successful build to copy. Do not treat a
 file left by an earlier run as the selected release.
 
-The [AWS reference](../../infra/aws/README.md) provisions infrastructure only; an
+The [AWS reference](../../foundation/aws/README.md) provisions infrastructure only; an
 application overlay, workload secret integration and account-specific deployment
 verification are still required. AWS promotion also needs an assumed agent role
 or another short-lived AWS credential source; never store long-lived access keys
@@ -171,7 +171,7 @@ matching controller and agent state must be restored together.
 - Python 3.12–3.14 for the deployment regression tests. The first run of each
   pinned runtime and Python minor version needs PyPI; it installs and caches
   checksum-verified dependencies, and later runs do not contact PyPI.
-  `./scripts/infra/server.sh tools` can prewarm the cache. Keep it persistent: an
+  `./foundation/scripts/server.sh tools` can prewarm the cache. Keep it persistent: an
   unavailable uncached runtime fails the gate rather than skipping the checks.
 - Docker on the same host as the agent, with permission to use the daemon.
 - `kubectl`, `kind`, `curl`, and the AWS CLI for optional promotion.
@@ -372,8 +372,8 @@ deploys the pinned release again.
 
 [Deployment components](deployment.md#deployment-components) lists what each rollout
 stage applies, and the
-[supply-chain assets](../../infra/deploy/supply-chain/README.md) describe the trust
-root. The delivery job calls the shared `scripts/cd/deploy.sh`, `smoke-test.sh` and
+[supply-chain assets](../../delivery/supply-chain/README.md) describe the trust
+root. The delivery job calls the shared `delivery/scripts/deploy.sh`, `smoke-test.sh` and
 `rollback.sh` entry points. The registered profile's `BF_DRIVER` selects the
 cluster driver; the production profile selects K3s, and a profile without it
 defaults to Kind. Application rollouts have a five-minute budget.
@@ -407,7 +407,7 @@ age-keygen -o ~/.config/autonomous-battlefield/server/backup-identity.txt
 
 Add the public key to the production `deployment.env` as
 `BF_BACKUP_RECIPIENT=age1…`, or pass it as `BACKUP_RECIPIENT` to
-`scripts/cd/setup-environment.sh` when registering a cluster. To inspect a dump,
+`delivery/scripts/setup-environment.sh` when registering a cluster. To inspect a dump,
 decrypt it on the workstation and stream the plaintext, substituting the
 [registered operator and host](server-rebuild-contract.md#registered-facts):
 
@@ -439,7 +439,7 @@ its `main` build, open the pull request with your own GitHub login, and merge it
 
 ```bash
 export BATTLEFIELD_APPLICATION_DIR=/path/to/autonomous_battlefield
-./scripts/cd/pin-release.sh <repository>:<revision>@sha256:<digest>
+./delivery/scripts/pin-release.sh <repository>:<revision>@sha256:<digest>
 ```
 
 The pull request changes only the pin and lists the application's merges between the two
@@ -453,11 +453,11 @@ start by itself, because production on a new server may not be restored yet.
 
 ### Rollback
 
-Before deploying, `scripts/cd/capture-rollback-images.sh` records the deployed
+Before deploying, `delivery/scripts/capture-rollback-images.sh` records the deployed
 backend and frontend digests. If an application apply or rollout fails,
-`scripts/cd/deploy.sh` can reapply a temporary overlay with the previous images.
+`delivery/scripts/deploy.sh` can reapply a temporary overlay with the previous images.
 If an application-related deployment later fails smoke testing,
-`scripts/cd/rollback-on-failed-verification.sh` calls `scripts/cd/rollback.sh` to
+`delivery/scripts/rollback-on-failed-verification.sh` calls `delivery/scripts/rollback.sh` to
 restore those two exact digests, but only when the recovery record approves that
 image pair. An absent or mismatched record requires operator recovery. Both paths first
 print each API pod's recent [`auth_failure` reasons](access.md#diagnose-an-origin-401)
@@ -473,7 +473,7 @@ compatible with the previous application revision.
 
 ### Production k6 and ZAP
 
-Every delivery runs a short k6 load with `scripts/ops/load-test.sh`. For a longer one, start
+Every delivery runs a short k6 load with `delivery/scripts/load-test.sh`. For a longer one, start
 `battlefield-platform/load` and set its virtual users and duration. It waits for a running
 delivery or platform job to finish, and they wait for it.
 
@@ -482,10 +482,10 @@ deployed `battlefield-auth` Secret. It validates the service-token JSON and moun
 it read-only, so secret values never appear as Docker arguments. The scenario comes from the
 game and refuses redirects; the container sees no other folder of the game.
 
-`scripts/ops/security-scan.sh` scans passively. It captures authenticated GET responses for
+`delivery/scripts/security-scan.sh` scans passively. It captures authenticated GET responses for
 `/v1/auth/session`, `/v1/scenarios` and `/livez`, verifies the CI identity and the
 catalog response, and strips credential and cookie headers before exporting a HAR.
-`scripts/lib/application-files.sh` names the scenario and the reads that belong to the game.
+`delivery/lib/application-files.sh` names the scenario and the reads that belong to the game.
 The scanner receives no credentials, runs with `--network none` and imports the
 recorded responses without resending them. It fails on high-risk findings and
 writes `artifacts/security/zap/coverage.json` to record this limited coverage. It
@@ -560,7 +560,7 @@ connectivity to them and rerun.
 
 ### k6 HTTPS trust
 
-`scripts/ops/load-test.sh` mounts the agent's `/etc/ssl/certs/ca-certificates.crt` read-only
+`delivery/scripts/load-test.sh` mounts the agent's `/etc/ssl/certs/ca-certificates.crt` read-only
 and points `SSL_CERT_FILE` at it, so k6 trusts the agent's installed private CAs
 while keeping TLS verification. `K6_CA_BUNDLE` selects another readable, nonempty
 PEM bundle; a missing or empty bundle fails before k6 starts. Browser trust
@@ -572,7 +572,7 @@ private CA only when a target needs one.
 Jenkins runs on the server, and production Kubernetes runs in its
 Terraform-managed K3s VM. Old Kind data is retained for migration recovery, with
 its application writers and tunnel connectors stopped. After a reboot, verify those
-services, run `DEPLOY_ENV=production ./scripts/cd/smoke-test.sh` as the agent
+services, run `DEPLOY_ENV=production ./delivery/scripts/smoke-test.sh` as the agent
 account, and start `battlefield-platform/observability` with `verify`. Do not run the dev
 bootstrap on this machine. If the production cluster is missing, recover its data and
 registered identity rather than recreating it.

@@ -22,8 +22,8 @@ def load(name, path):
     return module
 
 
-runtime = load('https_runtime_tests', 'scripts/infra/https-runtime.py')
-wrapper = load('https_wrapper_tests', 'scripts/infra/https.py')
+runtime = load('https_runtime_tests', 'foundation/scripts/https-runtime.py')
+wrapper = load('https_wrapper_tests', 'foundation/scripts/https.py')
 
 
 def caddyfile():
@@ -76,7 +76,7 @@ class PolicyTests(unittest.TestCase):
             script = ('import runpy,sys\nfrom unittest.mock import patch\n'
                       'sys.argv=[sys.argv[1],"capture"]\nwith ' + setup + ':\n'
                       ' runpy.run_path(sys.argv[0],run_name="__main__")\n')
-            result = subprocess.run([sys.executable, '-c', script, str(ROOT/'scripts/infra'/filename)], capture_output=True)
+            result = subprocess.run([sys.executable, '-c', script, str(ROOT/'foundation/scripts'/filename)], capture_output=True)
             self.assertEqual(result.returncode, 130, result.stderr.decode())
             self.assertEqual(result.stderr, b'')
 
@@ -130,7 +130,7 @@ class PolicyTests(unittest.TestCase):
 
     def test_cli_help_works_without_pythonpath_from_outside_checkout(self):
         env = {k:v for k,v in os.environ.items() if k not in ('PYTHONPATH','PYTHONSAFEPATH')}
-        r = subprocess.run([sys.executable, str(ROOT/'scripts/infra/https.py'), '--help'], cwd='/tmp', env=env, capture_output=True)
+        r = subprocess.run([sys.executable, str(ROOT/'foundation/scripts/https.py'), '--help'], cwd='/tmp', env=env, capture_output=True)
         self.assertEqual(r.returncode, 0, r.stderr.decode())
 
 
@@ -305,7 +305,7 @@ class AnsibleTests(unittest.TestCase):
             script=path/'runtime.py'
             script.write_text('import json,sys\np=json.load(open(sys.argv[1])); assert p["caddyfile"].startswith("{{ lookup"); print(json.dumps({"changed":False}))\n')
             inventory=path/'inventory.json';inventory.write_text(json.dumps({'all':{'children':{'bootstrap':{'hosts':{'server':{'ansible_connection':'local','ansible_python_interpreter':sys.executable,'ansible_become':False}}}}}}))
-            result=subprocess.run([str(Path(os.environ['BATTLEFIELD_TEST_ANSIBLE_BIN'])/'ansible-playbook'),'-i',str(inventory),str(ROOT/'infra/ansible/https.yml'),'-e',json.dumps({'https_runtime':str(script),'https_inputs_file':str(payload)})],env=dict(os.environ,ANSIBLE_CONFIG=str(ROOT/'infra/ansible/ansible.cfg')),capture_output=True,text=True)
+            result=subprocess.run([str(Path(os.environ['BATTLEFIELD_TEST_ANSIBLE_BIN'])/'ansible-playbook'),'-i',str(inventory),str(ROOT/'foundation/ansible/https.yml'),'-e',json.dumps({'https_runtime':str(script),'https_inputs_file':str(payload)})],env=dict(os.environ,ANSIBLE_CONFIG=str(ROOT/'foundation/ansible/ansible.cfg')),capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
             self.assertFalse(marker.exists()); self.assertNotIn('synthetic-sensitive-content',result.stdout+result.stderr)
 

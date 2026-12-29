@@ -7,34 +7,34 @@ set -Eeuo pipefail
 project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 test_dir="$(mktemp -d "${TMPDIR:-/tmp}/autonomous-battlefield-kind-deployment-test.XXXXXX")"
 
-if [[ ! -x "${project_dir}/scripts/cd/apply-kyverno-policy.sh" ]]; then
+if [[ ! -x "${project_dir}/delivery/scripts/apply-kyverno-policy.sh" ]]; then
   echo "The Kyverno policy installer must be executable." >&2
   exit 1
 fi
-if ! grep -Fq -- '--server-side' "${project_dir}/scripts/cd/apply-kyverno-policy.sh"; then
+if ! grep -Fq -- '--server-side' "${project_dir}/delivery/scripts/apply-kyverno-policy.sh"; then
   echo "The Kyverno installer must use server-side apply for its large CRDs." >&2
   exit 1
 fi
-if ! grep -Fq -- '--for=condition=Available' "${project_dir}/scripts/cd/apply-kyverno-policy.sh"; then
+if ! grep -Fq -- '--for=condition=Available' "${project_dir}/delivery/scripts/apply-kyverno-policy.sh"; then
   echo "The Kyverno installer must wait for controller availability." >&2
   exit 1
 fi
 if ! grep -Fq 'imageRegistryCredentials:' \
-  "${project_dir}/infra/deploy/overlays/jenkins/kyverno/verify-images.yaml.template"; then
+  "${project_dir}/delivery/policy/verify-images.yaml.template"; then
   echo "The Kyverno policy must declare credentials for private GHCR verification." >&2
   exit 1
 fi
 if ! grep -Fq 'OBSERVABILITY_ROLLOUT_TIMEOUT:-900s' \
-  "${project_dir}/scripts/cd/deploy.sh"; then
+  "${project_dir}/delivery/scripts/deploy.sh"; then
   echo "Cold observability deployment must have a dedicated rollout budget." >&2
   exit 1
 fi
 if ! grep -Fq 'cluster_deploy_report_workload_failure' \
-  "${project_dir}/scripts/cd/lib/kubernetes-deployment.sh"; then
+  "${project_dir}/delivery/lib/kubernetes-deployment.sh"; then
   echo "Observability rollout failures must emit workload diagnostics." >&2
   exit 1
 fi
-elasticsearch_deployment="${project_dir}/infra/deploy/base/observability/elasticsearch/deployment.yaml"
+elasticsearch_deployment="${project_dir}/services/observability/elasticsearch/deployment.yaml"
 if ! grep -Fq 'name: prepare-elasticsearch-config' "${elasticsearch_deployment}"; then
   echo "Elasticsearch must prepare a writable configuration directory." >&2
   exit 1
@@ -43,8 +43,8 @@ if grep -Fq 'subPath: elasticsearch.yml' "${elasticsearch_deployment}"; then
   echo "Elasticsearch configuration must not leave its keystore directory read-only." >&2
   exit 1
 fi
-prometheus_config="${project_dir}/infra/deploy/base/observability/prometheus/prometheus.yml"
-prometheus_rbac="${project_dir}/infra/deploy/base/observability/prometheus/rbac.yaml"
+prometheus_config="${project_dir}/services/observability/prometheus/prometheus.yml"
+prometheus_rbac="${project_dir}/services/observability/prometheus/rbac.yaml"
 if ! grep -Fq 'job_name: kubernetes-cadvisor' "${prometheus_config}" \
   || ! grep -Fq 'metrics_path: /metrics/cadvisor' "${prometheus_config}" \
   || ! grep -Fq 'role: node' "${prometheus_config}"; then
@@ -60,8 +60,8 @@ if grep -Fq 'nodes/proxy' "${prometheus_rbac}" \
   echo "Prometheus must scrape the kubelet directly instead of receiving broad node proxy access." >&2
   exit 1
 fi
-if grep -rnE '\.\./\.\./(local|k3s)(/|$)' "${project_dir}/infra/deploy/overlays"; then
-  echo "An environment's overlay must build on the base, not on another environment." >&2
+if grep -rnE '\.\./(local|production)(/|$)' "${project_dir}/environments"; then
+  echo "An environment must build on the services, not on another environment." >&2
   exit 1
 fi
 
@@ -72,15 +72,15 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 # Match the deployment entry point's helper dependencies without running preflight.
-# shellcheck source=scripts/lib/deployment-environment.sh
-source "${project_dir}/scripts/lib/deployment-environment.sh"
+# shellcheck source=delivery/lib/deployment-environment.sh
+source "${project_dir}/delivery/lib/deployment-environment.sh"
 # Overlay tests must not inherit host configuration or query a live cluster.
 LANGFUSE_ENABLED=0
 
-# shellcheck source=scripts/cd/lib/kubernetes-deployment.sh
-source "${project_dir}/scripts/cd/lib/kubernetes-deployment.sh"
-# shellcheck source=scripts/lib/deployment-components.sh
-source "${project_dir}/scripts/lib/deployment-components.sh"
+# shellcheck source=delivery/lib/kubernetes-deployment.sh
+source "${project_dir}/delivery/lib/kubernetes-deployment.sh"
+# shellcheck source=delivery/lib/deployment-components.sh
+source "${project_dir}/delivery/lib/deployment-components.sh"
 
 secret_file="${test_dir}/jenkins-credential"
 target_file="${test_dir}/secret.env"
@@ -131,7 +131,7 @@ effective_frontend_ref='ghcr.io/twh09/autonomous-battlefield-frontend@sha256:bbb
 deployment_components_select "${deploy_components}" deployment
 cluster_deploy_prepare_overlays
 rendered="${test_dir}/registry-render.yaml"
-kubectl kustomize "${runtime_dir}/infra/deploy/overlays/local/application" >"${rendered}"
+kubectl kustomize "${runtime_dir}/environments/local/application" >"${rendered}"
 if ! grep -Fq "ghcr.io/twh09/autonomous-battlefield-backend@sha256:aaaaaaaa" "${rendered}" ||
   ! grep -Fq "ghcr.io/twh09/autonomous-battlefield-frontend@sha256:bbbbbbbb" "${rendered}"; then
   echo "Registry deployment did not render immutable image digests." >&2
@@ -153,7 +153,7 @@ for selection in application migration gateway observability infrastructure all;
   namespace=battlefield
   cluster_deploy_prepare_overlays >"${test_dir}/staging.log"
   for component in infrastructure migration application observability gateway; do
-    overlay="${runtime_dir}/infra/deploy/overlays/local/${component}"
+    overlay="${runtime_dir}/environments/local/${component}"
     if deployment_component_selected "${component}"; then
       [[ -d "${overlay}" ]]
       kubectl kustomize "${overlay}" >"${test_dir}/${component}.yaml"
@@ -161,7 +161,7 @@ for selection in application migration gateway observability infrastructure all;
       [[ ! -e "${overlay}" ]]
     fi
   done
-  [[ "$(ls "${runtime_dir}/infra/deploy/overlays")" == local ]]
+  [[ "$(ls "${runtime_dir}/environments")" == local ]]
   if deployment_component_selected application; then
     [[ -d "${rollback_overlay}" ]]
   else
@@ -178,19 +178,18 @@ for selection in application migration gateway observability infrastructure all;
       echo 'Setup Job must not start before observability readiness.' >&2
       exit 1
     fi
-    [[ -f "${runtime_dir}/infra/deploy/base/observability/kibana/setup-job.yaml" ]]
-    kubectl kustomize "${runtime_dir}/infra/deploy/overlays/local/logging-collector" >"${test_dir}/logging.yaml"
+    [[ -f "${runtime_dir}/services/observability/kibana/setup-job.yaml" ]]
+    kubectl kustomize "${runtime_dir}/environments/local/logging-collector" >"${test_dir}/logging.yaml"
   else
-    [[ ! -e "${runtime_dir}/infra/deploy/overlays/local/logging-collector" ]]
+    [[ ! -e "${runtime_dir}/environments/local/logging-collector" ]]
   fi
   # Only the inputs that the selected Secrets need are staged.
-  staged_inputs="$(find "${runtime_dir}/infra" -name '*.env' -printf '%f\n' | sort | xargs)"
+  staged_inputs="$(find "${runtime_dir}"/{services,environments,infra} -name '*.env' -printf '%f\n' | sort | xargs)"
   if deployment_component_selected infrastructure; then
     [[ "${staged_inputs}" == 'ai-secret.env cache.env runtime.env secret.env' ]]
   else
     [[ -z "${staged_inputs}" ]]
   fi
-  [[ ! -d "${runtime_dir}/infra/deploy/environments" ]]
   rm -rf -- "${runtime_dir}"
   runtime_dir=""
 done
@@ -226,7 +225,7 @@ PROFILE
   deployment_components_select infrastructure deployment
   cluster_deploy_prepare_overlays >"${test_dir}/auth-staging.log"
   trap 'rm -rf -- "${runtime_dir}"' EXIT
-  bash -c 'source "$1"; battlefield_env_preflight' _ "${project_dir}/scripts/lib/deployment-environment.sh"
+  bash -c 'source "$1"; battlefield_env_preflight' _ "${project_dir}/delivery/lib/deployment-environment.sh"
   [[ "${BATTLEFIELD_AUTH_SECRET_FILE}" == "${registration}/.env" ]]
   cmp "${registration}/original.env" "${registration}/.env"
   [[ "$(stat -c '%a' "${runtime_dir}/auth.env")" == 600 ]]
@@ -247,12 +246,12 @@ for langfuse_enabled in 0 1; do
   LANGFUSE_ENABLED="${langfuse_enabled}"
   deployment_components_select observability deployment
   cluster_deploy_prepare_overlays >"${test_dir}/staging.log"
-  expected_collector="${project_dir}/infra/deploy/base/observability/otel-collector/config.yaml"
+  expected_collector="${project_dir}/services/observability/otel-collector/config.yaml"
   if [[ "${langfuse_enabled}" == 1 ]]; then
-    expected_collector="${project_dir}/infra/deploy/langfuse/collector-config.yaml"
+    expected_collector="${project_dir}/services/langfuse/collector-config.yaml"
   fi
-  cmp "${expected_collector}" "${runtime_dir}/infra/deploy/base/observability/otel-collector/config.yaml"
-  kubectl kustomize "${runtime_dir}/infra/deploy/overlays/local/observability" >"${test_dir}/langfuse-${langfuse_enabled}.yaml"
+  cmp "${expected_collector}" "${runtime_dir}/services/observability/otel-collector/config.yaml"
+  kubectl kustomize "${runtime_dir}/environments/local/observability" >"${test_dir}/langfuse-${langfuse_enabled}.yaml"
   rm -rf -- "${runtime_dir}"
   runtime_dir=""
 done
@@ -265,9 +264,9 @@ rollout_timeout=30s
 observability_rollout_timeout=90s
 runtime_dir="${test_dir}"
 rollout_overlays="${test_dir}/overlays"
-setup_file="${runtime_dir}/infra/deploy/base/observability/kibana/setup-job.yaml"
+setup_file="${runtime_dir}/services/observability/kibana/setup-job.yaml"
 mkdir -p "$(dirname -- "${setup_file}")"
-cp "${project_dir}/infra/deploy/base/observability/kibana/setup-job.yaml" "${setup_file}"
+cp "${project_dir}/services/observability/kibana/setup-job.yaml" "${setup_file}"
 kibana_record="${test_dir}/kibana-record"
 : >"${kibana_record}"
 cluster_deploy_kube() {
@@ -416,7 +415,7 @@ for legacy_present in 1 0; do
   python3 - "${test_dir}/app-calls" "${legacy_present}" <<'CHECK'
 import sys
 calls, legacy = open(sys.argv[1]).read().splitlines(), sys.argv[2] == '1'
-alias = [i for i, c in enumerate(calls) if c.startswith('apply --namespace battlefield -f ') and c.endswith('/infra/deploy/transition/ai-gateway-alias-service.yaml')]
+alias = [i for i, c in enumerate(calls) if c.startswith('apply --namespace battlefield -f ') and c.endswith('/delivery/transition/ai-gateway-alias-service.yaml')]
 apply_k = next(i for i, c in enumerate(calls) if c.startswith('apply -k '))
 ready = next(i for i, c in enumerate(calls) if c.startswith('rollout status deployment/battlefield-ai-gateway '))
 retire = next(i for i, c in enumerate(calls) if c.startswith('delete deployment/battlefield-mcp networkpolicy/battlefield-mcp-agent-only '))

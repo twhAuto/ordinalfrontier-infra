@@ -26,7 +26,7 @@ BATTLEFIELD_CONFIG_DIR="$HOME/.config/autonomous-battlefield/k3s-candidate" \
 BATTLEFIELD_ENV_FILE="$HOME/.config/autonomous-battlefield/k3s-candidate/deployment.env" \
 TARGET_URL=https://play.ordinalfrontier.com \
 BACKUP_RECIPIENT='age1…' \
-  ./scripts/cd/setup-environment.sh production default k3s
+  ./delivery/scripts/setup-environment.sh production default k3s
 ```
 
 `BACKUP_RECIPIENT` records the public half of the
@@ -54,8 +54,8 @@ fail before application changes.
 
 ## Deliver and verify
 
-The canonical commands are `scripts/cd/deploy.sh`, `scripts/cd/smoke-test.sh` and
-`scripts/cd/rollback.sh`. The Jenkins delivery job uses them with the same signed-digest,
+The canonical commands are `delivery/scripts/deploy.sh`, `delivery/scripts/smoke-test.sh` and
+`delivery/scripts/rollback.sh`. The Jenkins delivery job uses them with the same signed-digest,
 provenance, migration-backup, smoke, runtime-assurance and recovery stages.
 
 The registered profile selects the overlays. K3s composes shared manifests with:
@@ -93,7 +93,7 @@ before they reach production. It does not replace the export, restore comparison
 public verification and recovery record that a
 [cluster move](#move-production-to-a-new-cluster) requires.
 
-Run `scripts/infra/rehearse-k3s-delivery.py` on the libvirt controller to exercise
+Run `delivery/scripts/rehearse-k3s-delivery.py` on the libvirt controller to exercise
 real delivery before adoption. It uses the pinned Ubuntu 24.04 cloud image, an
 existing active `default` NAT network, 4 vCPUs, 8 GiB RAM, a 32 GiB OS disk and a
 40 GiB retained data disk. It requires at least 10 GiB available RAM and 80 GiB
@@ -103,7 +103,7 @@ throwaway `age` key from `age-keygen` (installed with `age` by the CI role), so 
 pre-migration dumps are encrypted as in production.
 
 ```bash
-python3 scripts/infra/rehearse-k3s-delivery.py \
+python3 delivery/scripts/rehearse-k3s-delivery.py \
   --image /private/pinned-ubuntu-24.04.img \
   --registry-config /private/ghcr-pull-config.json \
   --public-key /private/cosign.pub \
@@ -214,7 +214,7 @@ private evidence directory under `/srv/battlefield-data/workspace/`.
 
    ```bash
    BATTLEFIELD_ENV_FILE="$HOME/.config/autonomous-battlefield/k3s-candidate/deployment.env" \
-     ./scripts/ops/prepare-limited-production.sh
+     ./delivery/scripts/prepare-limited-production.sh
    ```
 
    Then deploy the currently verified signed image pair privately, without
@@ -265,9 +265,9 @@ private evidence directory under `/srv/battlefield-data/workspace/`.
    with mode 0700 on the directory and 0600 on its private files.
 
    Restore the original production application configuration from the retained
-   profile and deploy it through `scripts/cd/deploy.sh` with the verified digest
+   profile and deploy it through `delivery/scripts/deploy.sh` with the verified digest
    pair, which recreates the HPA and application replicas. Run
-   `./scripts/ops/prepare-limited-production.sh` with the default production
+   `./delivery/scripts/prepare-limited-production.sh` with the default production
    profile before activating its tunnel. Never copy the old cluster's recovery
    record into the new profile.
 5. **Retarget the CLI bridge.** Point the existing
@@ -279,7 +279,7 @@ private evidence directory under `/srv/battlefield-data/workspace/`.
    path from the CLI VM and keep the existing isolation and provider authorization
    gates. A health response alone is not a paid-provider inference test.
 6. **Switch traffic.** Confirm the old writers and connectors are still stopped,
-   then run `scripts/cd/deploy-tunnel.sh` against the new registration. Reuse the
+   then run `delivery/scripts/deploy-tunnel.sh` against the new registration. Reuse the
    existing tunnel UUID and credentials, hostname, DNS and Access policies. Never
    let old and new connectors route the same hostname to different databases.
 7. **Verify through delivery.** Enable and run `battlefield-platform/delivery`, then

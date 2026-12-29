@@ -12,7 +12,7 @@ With the application and observability stack already deployed, run from the
 repository root on the registered deployment machine:
 
 ```bash
-DEPLOY_ENV=dev ./scripts/cd/deploy-langfuse.sh
+DEPLOY_ENV=dev ./services/scripts/deploy-langfuse.sh
 ```
 
 The script requires kubectl, Python 3, Kubernetes 1.28+, and a default
@@ -154,12 +154,12 @@ inspection.
 
 ```bash
 helm template langfuse langfuse --repo https://langfuse.github.io/langfuse-k8s --version 2.1.0 \
-  -n battlefield -f infra/deploy/langfuse/values.yaml \
+  -n battlefield -f services/langfuse/values.yaml \
   --api-versions clickhouse.com/v1alpha1/ClickHouseCluster \
   --api-versions clickhouse.com/v1alpha1/KeeperCluster >/dev/null
 
 docker run --rm --network none -e LANGFUSE_AUTHORIZATION='Basic dGVzdDp0ZXN0' \
-  -v "$PWD/infra/deploy/langfuse/collector-config.yaml:/etc/otel/config.yaml:ro" \
+  -v "$PWD/services/langfuse/collector-config.yaml:/etc/otel/config.yaml:ro" \
   otel/opentelemetry-collector-contrib:0.135.0 validate --config=/etc/otel/config.yaml
 ```
 

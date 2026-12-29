@@ -1,6 +1,6 @@
 # Ubuntu server bootstrap
 
-`./scripts/infra/server.sh` registers and inspects a server, imports existing
+`./foundation/scripts/server.sh` registers and inspects a server, imports existing
 credentials into Ansible Vault, and configures the Ubuntu host foundation. Run it
 from a Linux/WSL workstation for first setup, or as the registered operator on the
 server with `--local`. Jenkins is not required on the workstation. For routine
@@ -44,15 +44,15 @@ configured Ubuntu apt repositories, without requesting a distribution upgrade.
 From the repository checkout, substitute the actual server/account/key:
 
 ```bash
-./scripts/infra/server.sh init \
+./foundation/scripts/server.sh init \
   --host 192.0.2.10 --user operator \
   --identity-file "$HOME/.ssh/battlefield-automation"
-./scripts/infra/server.sh inspect
+./foundation/scripts/server.sh inspect
 ```
 
 `init` writes private `inventory.json` and `inputs.json` files (shaped like
-[`inventory.example.json`](../../infra/ansible/inventory.example.json) and
-[`inputs.example.json`](../../infra/ansible/inputs.example.json)) under
+[`inventory.example.json`](../../foundation/ansible/inventory.example.json) and
+[`inputs.example.json`](../../foundation/ansible/inputs.example.json)) under
 `${XDG_CONFIG_HOME:-$HOME/.config}/autonomous-battlefield/server/`. It refuses to
 replace existing files. The inventory records the machine ID read over trusted
 SSH; later operations reject a different machine ID or operator. Replacing a host
@@ -80,7 +80,7 @@ local `bootstrap/cloudflare-api-token` when present under the project's config
 root. Discovery records file locations only. Review the generated input manifest;
 it does not discover protected Jenkins controller keys or all provider credentials.
 For additional UTF-8 secret/config files, use the format in
-[`inputs.example.json`](../../infra/ansible/inputs.example.json). Each named file
+[`inputs.example.json`](../../foundation/ansible/inputs.example.json). Each named file
 has `source: controller` or `source: host` and an absolute path. Local secret files
 must be owned by the invoking user and have mode 0600 or stricter. Remote imports
 must be readable regular files, at most 8 MiB each; symlinks are rejected.
@@ -89,10 +89,10 @@ must be readable regular files, at most 8 MiB each; symlinks are rejected.
 
 ```bash
 private_dir="${XDG_CONFIG_HOME:-$HOME/.config}/autonomous-battlefield/server"
-./scripts/infra/server.sh seal --vault "$private_dir/inputs.vault"
-./scripts/infra/server.sh plan --vault "$private_dir/inputs.vault"
-./scripts/infra/server.sh apply --vault "$private_dir/inputs.vault"
-./scripts/infra/server.sh verify
+./foundation/scripts/server.sh seal --vault "$private_dir/inputs.vault"
+./foundation/scripts/server.sh plan --vault "$private_dir/inputs.vault"
+./foundation/scripts/server.sh apply --vault "$private_dir/inputs.vault"
+./foundation/scripts/server.sh verify
 ```
 
 `seal` requires a terminal or an explicit private `--vault-password-file` before
@@ -289,8 +289,7 @@ data, and fail visibly when the disk is absent.
 The [VM workflow](k3s-vm.md) maintains canonical Terraform state on the host, with
 locking, encrypted local recovery snapshots and an explicit copy command for the
 registered second disk. Terraform is installed by that workflow, not the host job. Ordinary application delivery must not run host provisioning;
-changes limited to `infra/ansible/` or `scripts/infra/` select no application
-components, while regression checks still run.
+a change limited to `foundation/` deploys no application, while regression checks still run.
 
 Second-disk backups protect against loss of the primary disk when the backup and
 recovery keys survive. Whole-server-loss recovery and off-host copies are deferred.
@@ -332,7 +331,7 @@ On a Linux libvirt host with `virsh`, `qemu-img`, `cloud-localds`, OpenSSH and
 Python 3.12 or newer already available, run from this checkout:
 
 ```bash
-python3 scripts/infra/rehearse-server.py \
+python3 foundation/scripts/rehearse-server.py \
   --evidence-dir /tmp/battlefield-rehearsal-evidence
 ```
 
@@ -356,7 +355,7 @@ Use `--ubuntu 24.04` to rehearse the other supported host release, using its
 The verified image is cached under
 `${XDG_CACHE_HOME:-$HOME/.cache}/autonomous-battlefield/rehearsal/`; every run
 checks it again. An optional `--image /path/to/downloaded.img` reuses another local copy only when its
-SHA-256 matches `infra/ansible/rehearsal-image.json`.
+SHA-256 matches `foundation/ansible/rehearsal-image.json`.
 
 Dated upstream URLs may become unavailable. An existing verified cache entry or
 `--image` copy can still be used with its exact pinned digest; no permanent
@@ -368,14 +367,14 @@ upstream archive is assumed. To refresh a pin:
 2. Authenticate the checksum manifest and verify the image following
    [Ubuntu's cloud-image verification procedure](https://ubuntu.com/docs/public-images/public-images-how-to/verify-image-checksum/).
    Update that release's URL and SHA-256 together in
-   `infra/ansible/rehearsal-image.json`; preserve the release field. Update the
+   `foundation/ansible/rehearsal-image.json`; preserve the release field. Update the
    dated runbook link above. Never substitute a floating URL or disable verification.
 3. Run `./scripts/test/test-infra.sh` and the complete VM rehearsal with
    `--ubuntu RELEASE --image /path/to/verified.img` and a new evidence directory.
    Require actual boot, reboot, apply/resume/repeat and cleanup success. Commit
    the manifest/runbook changes together and retain matching source-hash evidence.
    A 24.04 pin refresh also requires the [K3s VM drill](k3s-vm.md#validation)
-   (`scripts/infra/rehearse-vm.py` with its pinned 26.04 outer image), because
+   (`foundation/scripts/rehearse-vm.py` with its pinned 26.04 outer image), because
    the production guest and the host rehearsal share that 24.04 image pin.
 
 The VM uses 2 vCPUs, 3 GiB

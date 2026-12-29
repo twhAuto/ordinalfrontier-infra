@@ -12,10 +12,10 @@ this repository only.
   next delivery or platform job uses it. Every production action, including plans and
   read-only checks, needs the user's approval.
 - Deploying or going back means a pull request into the `release` branch, made by
-  `scripts/cd/pin-release.sh`. It changes nothing but the
+  `delivery/scripts/pin-release.sh`. It changes nothing but the
   [release pin](docs/operations/jenkins.md#release-pin). Open one only when the user asks
   for that deployment. Merging it starts the delivery.
-- Infrastructure files are owned here, also where `autonomous_battlefield` holds a copy.
+- Infrastructure files are owned here. `autonomous_battlefield` holds none of them.
 - Before opening a pull request, run the [checks in the README](README.md#checks).
 - This repository is public. Keep credentials, private addresses and personal data out of
   files, commits and pull requests.
@@ -24,8 +24,7 @@ this repository only.
 
 Owning docs:
 
-- What this repository is, its checks and its link to the game: `README.md`.
-- Infrastructure folders: `infra/README.md`.
+- What this repository is, its folders, its checks and its link to the game: `README.md`.
 - Procedures for operating environments: `docs/operations/`.
 - Game rules, API, architecture and developer guides: the docs of `autonomous_battlefield`.
   Link to them with their full address on its `main` branch.

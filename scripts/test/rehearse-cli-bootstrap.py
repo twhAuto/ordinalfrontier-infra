@@ -27,7 +27,7 @@ def load(name, path):
 
 
 fixture = load('foundation_fixture', ROOT / 'scripts/test/rehearse-server-guest.py')
-cli = load('cli_bootstrap', ROOT / 'scripts/infra/cli-bootstrap.py')
+cli = load('cli_bootstrap', ROOT / 'foundation/scripts/cli-bootstrap.py')
 
 
 def run(*args, **kwargs):
@@ -48,7 +48,7 @@ def virsh(*args):
 
 
 def server(action, success=True, **kw):
-    command = [str(ROOT / 'scripts/infra/server.sh'), action, '--local', '--inventory', str(PRIVATE / 'inventory.json'),
+    command = [str(ROOT / 'foundation/scripts/server.sh'), action, '--local', '--inventory', str(PRIVATE / 'inventory.json'),
                '--cli-config', str(PRIVATE / 'cli.json')]
     if action != 'cli-register':
         command += ['--vault', str(PRIVATE / 'inputs.vault'), '--vault-password-file', str(PRIVATE / 'password')]
@@ -87,10 +87,10 @@ def digest(path):
 
 def guest_playbook(action, inventory=None, success=True, extra_env=None, expected_rc=None):
     """Run the actual optional guest play on this disposable VM, without nested SSH."""
-    env = dict(os.environ, ANSIBLE_CONFIG=str(ROOT / 'infra/ansible/ansible.cfg'), ANSIBLE_NOCOLOR='1')
+    env = dict(os.environ, ANSIBLE_CONFIG=str(ROOT / 'foundation/ansible/ansible.cfg'), ANSIBLE_NOCOLOR='1')
     env.update(extra_env or {})
-    binary = run(str(ROOT / 'scripts/infra/server.sh'), 'tools') + '/ansible-playbook'
-    command = [binary, '-i', str(inventory or PRIVATE / 'guest-inventory.json'), str(ROOT / 'infra/ansible/cli.yml'),
+    binary = run(str(ROOT / 'foundation/scripts/server.sh'), 'tools') + '/ansible-playbook'
+    command = [binary, '-i', str(inventory or PRIVATE / 'guest-inventory.json'), str(ROOT / 'foundation/ansible/cli.yml'),
                '-e', json.dumps({'cli_action': action, 'cli_vault_file': str(PRIVATE / 'inputs.vault'), 'cli_worker_secret': SECRET}),
                '--vault-password-file', str(PRIVATE / 'password')]
     if action == 'plan': command += ['--check', '--diff']
@@ -140,7 +140,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 http.server.HTTPServer(('127.0.0.1',28084),Handler).serve_forever()
 ''', '0755')
     for name in ('filter', 'network'):
-        source = ROOT / ('infra/deploy/agent-vm/' + name + '.xml')
+        source = ROOT / ('foundation/agent-vm/' + name + '.xml')
         virsh('nwfilter-define' if name == 'filter' else 'net-define', str(source))
     virsh('net-start', 'battlefield-agent'); virsh('net-autostart', 'battlefield-agent')
     # Tiny TCG domain exercises real libvirt ownership/NIC checks. It has no workload OS.
@@ -161,7 +161,7 @@ http.server.HTTPServer(('127.0.0.1',28084),Handler).serve_forever()
     production.mkdir(mode=0o700, parents=True, exist_ok=True)
     (production / '.env').write_text('BATTLEFIELD_AGENT_SECRET=' + SECRET + '\n')
     (production / '.env').chmod(0o600)
-    binary = run(str(ROOT / 'scripts/infra/server.sh'), 'tools') + '/ansible-vault'
+    binary = run(str(ROOT / 'foundation/scripts/server.sh'), 'tools') + '/ansible-vault'
     payload = {'bootstrap_inputs':{'cli_worker_environment':base64.b64encode((PRIVATE/'worker.env').read_bytes()).decode()}}
     subprocess.run([binary,'encrypt','--output',str(PRIVATE/'inputs.vault'),'--vault-password-file',str(PRIVATE/'password')],
                    input=json.dumps(payload).encode(),check=True,stdout=subprocess.DEVNULL)
@@ -175,7 +175,7 @@ def host_variables():
     return {'ansible_connection':'local','ansible_python_interpreter':'/usr/bin/python3',
             'ansible_become_exe':'/usr/bin/sudo.ws' if Path('/usr/bin/sudo.ws').exists() else '/usr/bin/sudo',
             'cli_kind':'host','cli_units':cli.boundary.HOST_UNITS,'cli_contract':cfg['host'],
-            'cli_files':cli.host_files(cfg),'cli_filter_xml':(ROOT/'infra/deploy/agent-vm/filter.xml').read_text(),
+            'cli_files':cli.host_files(cfg),'cli_filter_xml':(ROOT/'foundation/agent-vm/filter.xml').read_text(),
             'cli_firewall':(Path(cfg['bundle'])/'firewall.nft').read_text()}
 
 
@@ -256,8 +256,8 @@ http.server.HTTPServer(('127.0.0.1',8083),Handler).serve_forever()
     for name in ('codex','codex-code-mode-host'):
         path=PRIVATE/name; path.write_text(f'#!/bin/sh\nprintf "codex-cli {codex}\\n"\n'); artifacts[name]=path
     files=[cli.file_entry(worker,'/usr/local/bin/battlefield-agent','0755'),
-           cli.file_entry(ROOT/'infra/deploy/agent-vm/worker.service','/etc/systemd/system/battlefield-worker.service','0644'),
-           cli.file_entry(ROOT/'scripts/ops/verify-agent-isolation.py','/usr/local/bin/verify-agent-isolation.py','0755'),
+           cli.file_entry(ROOT/'foundation/agent-vm/worker.service','/etc/systemd/system/battlefield-worker.service','0644'),
+           cli.file_entry(ROOT/'foundation/scripts/verify-agent-isolation.py','/usr/local/bin/verify-agent-isolation.py','0755'),
            cli.file_entry(guest_config,'/etc/battlefield-agent/config.yaml','0644')]
     files += [cli.file_entry(path,'/usr/local/bin/'+name,'0755') for name,path in artifacts.items()]
     variables={'ansible_connection':'local','ansible_python_interpreter':'/usr/bin/python3',

@@ -26,9 +26,9 @@ def load(name, path):
     return module
 
 
-ci = load('ci_bootstrap', ROOT / 'scripts/infra/ci-bootstrap.py')
-runtime = load('ci_runtime', ROOT / 'scripts/infra/ci-runtime.py')
-seed = load('seed_platform', ROOT / 'scripts/infra/seed-platform.py')
+ci = load('ci_bootstrap', ROOT / 'services/scripts/ci-bootstrap.py')
+runtime = load('ci_runtime', ROOT / 'services/scripts/ci-runtime.py')
+seed = load('seed_platform', ROOT / 'services/scripts/seed-platform.py')
 
 
 def profile():
@@ -245,20 +245,20 @@ class LifecycleTests(unittest.TestCase):
                 check(stores, kind)
 
     def test_only_platform_jobs_bind_production_credentials(self):
-        users = {str(path.relative_to(ROOT)) for path in (ROOT / 'infra/jenkins').glob('Jenkinsfile.*')
+        users = {str(path.relative_to(ROOT)) for path in (ROOT / 'services/jenkins').glob('Jenkinsfile.*')
                  if any(name in path.read_text() for name in runtime.PRODUCTION_CREDENTIALS)}
         self.assertEqual(users, {seed.COMPONENTS[name] for name in ('cli', 'delivery', 'load', 'observability')})
 
     def test_the_installed_sources_can_seed_every_platform_job(self):
-        tasks = (ROOT / 'infra/ansible/roles/ci_services/tasks/main.yml').read_text()
+        tasks = (ROOT / 'foundation/ansible/roles/ci_services/tasks/main.yml').read_text()
         loop = tasks.split('- name: Install the reused platform seed definitions and job sources')[1].split('\n- name:')[0]
-        pins = json.loads((ROOT / 'infra/jenkins/platform-plugins.json').read_text())['plugins']
+        pins = json.loads((ROOT / 'services/jenkins/platform-plugins.json').read_text())['plugins']
         with tempfile.TemporaryDirectory() as work:
             for name in re.findall(r'^    - (\S+)$', loop, re.M):
                 target = Path(work) / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes((ROOT / name).read_bytes())
-            installed = load('installed_seed', Path(work) / 'scripts/infra/seed-platform.py')
+            installed = load('installed_seed', Path(work) / 'services/scripts/seed-platform.py')
             client = Mock()
             client.request.side_effect = lambda path, *args, **options: (
                 json.dumps({'plugins': [{'shortName': name, 'active': True} for name in pins]}).encode() if path.startswith('pluginManager')
@@ -304,12 +304,12 @@ class LifecycleTests(unittest.TestCase):
 
 class ReleaseTests(unittest.TestCase):
     def test_go_download_matches_its_version(self):
-        go = json.loads((ROOT / 'infra/jenkins/controller-lock.json').read_text())['go']
+        go = json.loads((ROOT / 'services/jenkins/controller-lock.json').read_text())['go']
         self.assertEqual(go['url'], f"https://go.dev/dl/go{go['version']}.linux-amd64.tar.gz")
 
     def test_plugin_closure_includes_every_required_dependency_and_platform_pin(self):
-        lock = json.loads((ROOT / 'infra/jenkins/controller-lock.json').read_text())
-        platform = json.loads((ROOT / 'infra/jenkins/platform-plugins.json').read_text())
+        lock = json.loads((ROOT / 'services/jenkins/controller-lock.json').read_text())
+        platform = json.loads((ROOT / 'services/jenkins/platform-plugins.json').read_text())
         self.assertEqual(lock['core']['version'], platform['tested_core'])
         for name, pin in lock['plugins'].items():
             self.assertTrue(set(pin['dependencies']) <= set(lock['plugins']), name)
@@ -319,7 +319,7 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(lock['plugins'][name]['version'], version)
 
     def test_jcasc_has_no_destructive_identity_lists(self):
-        content = (ROOT / 'infra/ansible/roles/ci_services/templates/jenkins.yaml.j2').read_text()
+        content = (ROOT / 'foundation/ansible/roles/ci_services/templates/jenkins.yaml.j2').read_text()
         lines = '\n'.join(line for line in content.splitlines() if not line.lstrip().startswith('#'))
         for key in ('securityRealm:', 'authorizationStrategy:', 'users:', 'nodes:', 'credentials:', 'jobs:'):
             self.assertNotIn(key, lines)
@@ -377,14 +377,14 @@ class ReviewRegressionTests(unittest.TestCase):
             root = Path(work)
             prefix = root / 'prefix'
             (prefix / 'tools/go/cache').mkdir(parents=True)
-            (prefix / 'scripts').mkdir()
-            managed = prefix / 'scripts/seed.py'
+            (prefix / 'services').mkdir()
+            managed = prefix / 'services/seed.py'
             managed.write_text('managed source')
             with patch.object(runtime, 'CONFIG', root / 'config'), patch.object(runtime, 'JHOME', root / 'jenkins'):
                 before = runtime.managed_fingerprints(prefix)
                 (prefix / 'tools/go/cache/generated').write_text('vendor cache')
-                (prefix / 'scripts/__pycache__').mkdir()
-                (prefix / 'scripts/__pycache__/seed.pyc').write_bytes(b'generated bytecode')
+                (prefix / 'services/__pycache__').mkdir()
+                (prefix / 'services/__pycache__/seed.pyc').write_bytes(b'generated bytecode')
                 self.assertEqual(runtime.managed_fingerprints(prefix), before)
                 managed.write_text('changed source')
                 self.assertNotEqual(runtime.managed_fingerprints(prefix), before)
@@ -402,8 +402,8 @@ class ReviewRegressionTests(unittest.TestCase):
 @unittest.skipUnless(os.environ.get('BATTLEFIELD_TEST_ANSIBLE_BIN'), 'real Ansible supplied by test-server-bootstrap.sh')
 class OfflineAnsibleTests(unittest.TestCase):
     def test_render_every_ci_template_and_parse_configuration(self):
-        templates = ROOT / 'infra/ansible/roles/ci_services/templates'
-        lock = json.loads((ROOT / 'infra/jenkins/controller-lock.json').read_text())
+        templates = ROOT / 'foundation/ansible/roles/ci_services/templates'
+        lock = json.loads((ROOT / 'services/jenkins/controller-lock.json').read_text())
         with tempfile.TemporaryDirectory() as work:
             directory = Path(work)
             tasks = [{'ansible.builtin.template': {'src': str(path), 'dest': str(directory / path.stem)}}
@@ -416,7 +416,7 @@ class OfflineAnsibleTests(unittest.TestCase):
                      'vars': {'ci_config': profile(), 'ci_lock': lock}, 'tasks': tasks}]
             path = directory / 'render.json'; path.write_text(json.dumps(play))
             result = subprocess.run([os.environ['BATTLEFIELD_TEST_ANSIBLE_BIN'] + '/ansible-playbook', '-i', 'localhost,', str(path)],
-                                    capture_output=True, text=True, timeout=60, env=dict(os.environ, ANSIBLE_CONFIG=str(ROOT / 'infra/ansible/ansible.cfg')))
+                                    capture_output=True, text=True, timeout=60, env=dict(os.environ, ANSIBLE_CONFIG=str(ROOT / 'foundation/ansible/ansible.cfg')))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(len(list(templates.glob('*.j2'))), 4)
             security = ET.parse(directory / 'fresh-config.xml').getroot()
@@ -433,12 +433,12 @@ class OfflineAnsibleTests(unittest.TestCase):
         def read_tasks(name):
             return json.loads(subprocess.check_output([binary + '/python', '-c',
                 'import json,sys,yaml; print(json.dumps(yaml.safe_load(open(sys.argv[1]))))',
-                str(ROOT / 'infra/ansible/roles/ci_services/tasks' / name)], text=True))
+                str(ROOT / 'foundation/ansible/roles/ci_services/tasks' / name)], text=True))
         definition = read_tasks('agent-launcher.yml')
         main = read_tasks('main.yml')
         # The check must exercise the same launcher as the service, as the
         # registered operator. Prevent a root-only probe from masking permission failures.
-        unit = (ROOT / 'infra/ansible/roles/ci_services/templates/jenkins-agent.service.j2').read_text()
+        unit = (ROOT / 'foundation/ansible/roles/ci_services/templates/jenkins-agent.service.j2').read_text()
         executable = next(line.split('=', 1)[1].split()[0] for line in unit.splitlines() if line.startswith('ExecStart='))
         self.assertEqual(definition[0]['ansible.builtin.command']['argv'],
                          [executable, 'docker', '-c', '/usr/bin/true'])
@@ -467,7 +467,7 @@ class OfflineAnsibleTests(unittest.TestCase):
                 path = directory / 'launcher.json'; path.write_text(json.dumps(play))
                 result = subprocess.run([binary + '/ansible-playbook', '-i', 'localhost,', str(path)],
                                         capture_output=True, text=True, timeout=60,
-                                        env=dict(os.environ, ANSIBLE_CONFIG=str(ROOT / 'infra/ansible/ansible.cfg')))
+                                        env=dict(os.environ, ANSIBLE_CONFIG=str(ROOT / 'foundation/ansible/ansible.cfg')))
                 self.assertEqual(result.returncode, 0 if available else 2, result.stdout + result.stderr)
                 self.assertEqual(marker.exists(), bool(available))
                 if not available:
@@ -477,7 +477,7 @@ class OfflineAnsibleTests(unittest.TestCase):
         binary = os.environ['BATTLEFIELD_TEST_ANSIBLE_BIN']
         definition = json.loads(subprocess.check_output([binary + '/python', '-c',
             'import json,sys,yaml; print(json.dumps(yaml.safe_load(open(sys.argv[1]))))',
-            str(ROOT / 'infra/ansible/ci.yml')], text=True))
+            str(ROOT / 'foundation/ansible/ci.yml')], text=True))
         assertion = definition[0]['tasks'][0]['always'][-1]
         message = 'Unchanged controller could not restart after backup failure; inspect its service locally'
         fallback = 'CI maintenance did not resume the controller; use the private maintenance backup and recovery runbook.'
@@ -491,7 +491,7 @@ class OfflineAnsibleTests(unittest.TestCase):
                 path = Path(work) / 'failure.json'; path.write_text(json.dumps(play))
                 result = subprocess.run([binary + '/ansible-playbook', '-i', 'localhost,', str(path)],
                                         capture_output=True, text=True, timeout=60,
-                                        env=dict(os.environ, ANSIBLE_CONFIG=str(ROOT / 'infra/ansible/ansible.cfg')))
+                                        env=dict(os.environ, ANSIBLE_CONFIG=str(ROOT / 'foundation/ansible/ansible.cfg')))
                 self.assertEqual(result.returncode, 2)
                 self.assertIn(expected, result.stdout)
                 self.assertNotIn('synthetic-private-argument', result.stdout + result.stderr)

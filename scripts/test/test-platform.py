@@ -26,9 +26,9 @@ def module(name, path):
     spec.loader.exec_module(result)
     return result
 
-platform = module('platform_workflow', 'scripts/infra/platform.py')
-seed = module('seed_platform', 'scripts/infra/seed-platform.py')
-setup = module('setup_platform', 'scripts/infra/setup-platform.py')
+platform = module('platform_workflow', 'foundation/scripts/platform.py')
+seed = module('seed_platform', 'services/scripts/seed-platform.py')
+setup = module('setup_platform', 'services/scripts/setup-platform.py')
 lock = platform.lock
 
 
@@ -42,7 +42,7 @@ try:
  with m.acquire(): pass
 except ValueError: sys.exit(75)
 '''
-            command = [sys.executable, '-c', code, str(ROOT/'scripts/infra/operation-lock.py'), tmp]
+            command = [sys.executable, '-c', code, str(ROOT/'foundation/scripts/operation-lock.py'), tmp]
             with lock.acquire():
                 self.assertEqual(subprocess.run(command).returncode, 75)
             self.assertEqual(subprocess.run(command).returncode, 0)
@@ -76,7 +76,7 @@ m.Path.home=lambda:pathlib.Path(sys.argv[2])
 with m.acquire() as fd:
  m.run([sys.executable,'-c','import pathlib,time,sys; pathlib.Path(sys.argv[1]).write_text("ready"); time.sleep(60)',sys.argv[3]],fd)
 '''
-            child = subprocess.Popen([sys.executable,'-c',code,str(ROOT/'scripts/infra/operation-lock.py'),tmp,str(marker)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            child = subprocess.Popen([sys.executable,'-c',code,str(ROOT/'foundation/scripts/operation-lock.py'),tmp,str(marker)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try:
                 for _ in range(100):
                     if marker.exists(): break
@@ -109,7 +109,7 @@ else:
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
                 directory = Path(tmp)
                 controller = subprocess.Popen(
-                    [sys.executable, '-c', worker, str(ROOT/'scripts/infra/server.py'), tmp, mode],
+                    [sys.executable, '-c', worker, str(ROOT/'foundation/scripts/server.py'), tmp, mode],
                     start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 try:
                     for _ in range(150):
@@ -188,7 +188,7 @@ directory=pathlib.Path(sys.argv.pop(1)); pathlib.Path.home=lambda:directory
 runpy.run_path(sys.argv.pop(1),run_name='__main__')
 '''
         with tempfile.TemporaryDirectory() as tmp, patch.object(lock.Path, 'home', return_value=Path(tmp)):
-            command = [sys.executable, '-c', code, tmp, str(ROOT/'scripts/infra/operation-lock.py'), '--check']
+            command = [sys.executable, '-c', code, tmp, str(ROOT/'foundation/scripts/operation-lock.py'), '--check']
             for value in ('', '999999'):
                 result = subprocess.run(command, env=dict(os.environ, **{lock.ENV:value}), capture_output=True, text=True)
                 self.assertEqual(result.returncode, 1)
@@ -208,7 +208,7 @@ runpy.run_path(sys.argv.pop(1),run_name='__main__')
                 platform.trusted_revision(revision)
         with patch.object(platform,'git',side_effect=[revision,'b'*40]), self.assertRaisesRegex(ValueError,'origin/main'):
             platform.trusted_revision(revision)
-        with patch.object(platform,'git',side_effect=[revision,revision,' M scripts/infra/server.py']), self.assertRaisesRegex(ValueError,'clean'):
+        with patch.object(platform,'git',side_effect=[revision,revision,' M foundation/scripts/server.py']), self.assertRaisesRegex(ValueError,'clean'):
             platform.trusted_revision(revision)
         with patch.object(platform,'git',side_effect=[revision,revision,'']):
             platform.trusted_revision(revision)
@@ -333,7 +333,7 @@ runpy.run_path(sys.argv.pop(1),run_name='__main__')
         self.assertEqual(base64.b64decode(root.findtext('secretBytes')),secret)
         self.assertEqual(root.findtext('description'),seed.MARKER)
         job=ET.fromstring(seed.job_xml())
-        self.assertEqual(job.findtext('.//scriptPath'),'infra/jenkins/Jenkinsfile.platform')
+        self.assertEqual(job.findtext('.//scriptPath'),'services/jenkins/Jenkinsfile.platform')
         self.assertEqual(job.findtext('.//branches/hudson.plugins.git.BranchSpec/name'),'*/main')
         self.assertEqual(len(job.find('triggers')),0)
 

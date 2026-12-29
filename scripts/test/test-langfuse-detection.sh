@@ -2,7 +2,7 @@
 # Verify automatic installation detection and explicit overrides without cluster writes.
 set -Eeuo pipefail
 project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-source "${project_dir}/scripts/lib/deployment-environment.sh"
+source "${project_dir}/delivery/lib/deployment-environment.sh"
 export KUBERNETES_CONTEXT=test-context KUBERNETES_NAMESPACE=battlefield
 unset LANGFUSE_ENABLED
 kubectl() { printf 'configmap/battlefield-langfuse-links\n'; }

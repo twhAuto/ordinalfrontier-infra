@@ -9,7 +9,7 @@ import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location('rehearsal', ROOT/'scripts/infra/rehearse-server.py')
+spec = importlib.util.spec_from_file_location('rehearsal', ROOT/'foundation/scripts/rehearse-server.py')
 rehearsal = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(rehearsal)
 
@@ -20,7 +20,7 @@ def main():
     parser.add_argument('--ubuntu',choices=['24.04','26.04'],default='26.04')
     args=parser.parse_args()
     args.evidence_dir.mkdir(mode=0o700,parents=True,exist_ok=False)
-    pin=json.loads((ROOT/'infra/ansible/rehearsal-image.json').read_text())[args.ubuntu]
+    pin=json.loads((ROOT/'foundation/ansible/rehearsal-image.json').read_text())[args.ubuntu]
     image=Path.home()/'.cache/autonomous-battlefield/rehearsal'/(pin['sha256']+'.img')
     rehearsal.checked_image(image,pin['sha256'])
     with tempfile.TemporaryDirectory(prefix='bf-ci-rehearsal-') as directory:
@@ -28,7 +28,7 @@ def main():
         vm=rehearsal.Rehearsal(work,args.evidence_dir,'default',memory_mib=8192,root_gib=40,cpus=4)
         metadata={'image':pin,'source_sha256':{},'synthetic_credentials':True}
         with tarfile.open(work/'source.tar','w') as archive:
-            for name in ('infra/ansible','infra/jenkins','infra/jenkins/Jenkinsfile.platform','infra/jenkins/Jenkinsfile.vm','infra/jenkins/Jenkinsfile.k3s','scripts/infra','scripts/ops','scripts/test/rehearse-ci-bootstrap.py','scripts/test/rehearse-server-guest.py'):
+            for name in ('foundation/ansible','services/jenkins','services/jenkins/Jenkinsfile.platform','services/jenkins/Jenkinsfile.vm','services/jenkins/Jenkinsfile.k3s','foundation/scripts','services/scripts','scripts/test/rehearse-ci-bootstrap.py','scripts/test/rehearse-server-guest.py'):
                 archive.add(ROOT/name,arcname=name,filter=lambda item: None if '__pycache__' in item.name else item)
                 path=ROOT/name
                 for source in ([path] if path.is_file() else path.rglob('*')):

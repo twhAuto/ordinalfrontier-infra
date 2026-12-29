@@ -2,7 +2,7 @@
 # Exercise delayed convergence, bounded failure, and timeout diagnostics without a cluster.
 set -euo pipefail
 project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-source "${project_dir}/scripts/lib/prometheus-smoke.sh"
+source "${project_dir}/delivery/lib/prometheus-smoke.sh"
 runtime_dir="$(mktemp -d)"
 trap 'rm -rf "${runtime_dir}"' EXIT
 prometheus_port=9090

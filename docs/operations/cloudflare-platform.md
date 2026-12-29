@@ -18,7 +18,7 @@ creating the tunnel and publishing DNS. The workflow never starts a connector.
 Use the Linux/WSL operator controller that holds the registered
 `~/.config/autonomous-battlefield/server/inventory.json` and strict SSH access to
 the Ubuntu host. Python, OpenSSH and the pinned Ansible tools installed by
-`./scripts/infra/server.sh tools` are required. `--local` is available when the
+`./foundation/scripts/server.sh tools` are required. `--local` is available when the
 controller is that registered Ubuntu host. Cloudflare operations need no sudo.
 
 Keep the scoped API token at
@@ -61,7 +61,7 @@ membership is printed. Use a new Vault path for each capture; old inputs remain.
 
 ```bash
 private_dir="$HOME/.config/autonomous-battlefield/server"
-python3 scripts/infra/cloudflare.py capture \
+python3 foundation/scripts/cloudflare.py capture \
   --zone ordinalfrontier.com \
   --vault "$private_dir/cloudflare-inputs.vault"
 ```
@@ -83,7 +83,7 @@ are parsed as JSON inside the module and never enter Ansible templating.
 git fetch origin
 revision="$(git rev-parse origin/main)"
 # Run from a clean checkout whose HEAD equals this revision.
-python3 scripts/infra/cloudflare.py plan --revision "$revision" \
+python3 foundation/scripts/cloudflare.py plan --revision "$revision" \
   --vault "$private_dir/cloudflare-inputs.vault" \
   --report "$private_dir/cloudflare-plan.json"
 ```
@@ -95,14 +95,14 @@ plan expires after 30 minutes. Changed inputs, host identity, observed policies,
 referenced group membership or cloud identities invalidate the approval.
 
 ```bash
-python3 scripts/infra/cloudflare.py apply --revision "$revision" \
+python3 foundation/scripts/cloudflare.py apply --revision "$revision" \
   --vault "$private_dir/cloudflare-inputs.vault" \
   --review "$private_dir/cloudflare-plan.json" \
   --report "$private_dir/cloudflare-applied.json"
-python3 scripts/infra/cloudflare.py verify --revision "$revision" \
+python3 foundation/scripts/cloudflare.py verify --revision "$revision" \
   --vault "$private_dir/cloudflare-inputs.vault" \
   --report "$private_dir/cloudflare-verified.json"
-python3 scripts/infra/cloudflare.py plan --revision "$revision" \
+python3 foundation/scripts/cloudflare.py plan --revision "$revision" \
   --vault "$private_dir/cloudflare-inputs.vault" \
   --report "$private_dir/cloudflare-repeat-plan.json"
 ```
@@ -120,7 +120,7 @@ resources at the original hostname, that hostname and the corresponding names mu
 actually be absent; this command never replaces retained resources.
 
 ```bash
-python3 scripts/infra/cloudflare.py prepare-create \
+python3 foundation/scripts/cloudflare.py prepare-create \
   --source-vault "$private_dir/cloudflare-inputs.vault" \
   --hostname fresh.ordinalfrontier.com --name ordinalfrontier-fresh \
   --vault "$private_dir/cloudflare-fresh.vault"
@@ -181,7 +181,7 @@ original resources before/after and retains private cleanup evidence. Ambiguous
 results or unexpected drift stop cleanup for investigation.
 
 ```bash
-python3 scripts/infra/rehearse-cloudflare.py \
+python3 foundation/scripts/rehearse-cloudflare.py \
   --vault "$private_dir/cloudflare-inputs.vault" \
   --evidence-dir "$HOME/.local/state/autonomous-battlefield/evidence/cloudflare-new"
 ```

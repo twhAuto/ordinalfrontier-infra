@@ -6,12 +6,18 @@ delivery, Jenkins, monitoring and backups. The game itself is in
 
 ## What is here
 
-| Folder | Holds |
-| --- | --- |
-| [`infra/`](infra/README.md) | Kubernetes files, Ansible, Terraform, K3s settings and Jenkins jobs |
-| [`scripts/`](scripts/) | The commands that use them: `infra/` for servers, `cd/` for delivery, `ops/` for operations, `ci/` for Jenkins and checks |
-| [`docs/operations/`](docs/operations/) | Runbooks. Start with [deployment](docs/operations/deployment.md), [Jenkins](docs/operations/jenkins.md) and [platform jobs](docs/operations/platform-jobs.md) |
-| [`docs/developer/`](docs/developer/) | [What each script does and how it is tested](docs/developer/tooling-guide.md), and the shared guides for agents |
+Each layer has its own folder, with its files next to the commands that use them:
+
+| Folder | Holds | Start with |
+| --- | --- | --- |
+| [`foundation/`](foundation/) | The server, its virtual machines, the K3s cluster, the host for AI command-line tools and public access: Ansible, Terraform and settings | [Server bootstrap](docs/operations/server-bootstrap.md) |
+| [`services/`](services/) | The services that applications there use: Jenkins and its jobs, PostgreSQL, the gateway, monitoring, logs and Langfuse | [Platform jobs](docs/operations/platform-jobs.md) |
+| [`delivery/`](delivery/) | How a release is checked, deployed, taken back and tested, and the rules an image must meet | [Deployment](docs/operations/deployment.md) |
+| [`environments/`](environments/) | What differs between production and a local cluster | [Overlays](docs/operations/deployment.md#overlays) |
+| [`scripts/`](scripts/) | The checks and review tools of this repository | [Tooling guide](docs/developer/tooling-guide.md) |
+| [`docs/`](docs/) | Runbooks in `operations/`, and in `developer/` what each script does and how it is tested | |
+
+A separate Terraform reference for AWS is in [`foundation/aws/`](foundation/aws/README.md).
 
 Production is changed only by the Jenkins jobs that read `main` of this repository, and by an
 operator who follows a runbook. The history up to the split was copied from

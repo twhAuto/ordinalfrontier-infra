@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const {main, read, validate, profile, group: groupOf} = require('../lib/application-env.cjs');
+const {main, read, validate, profile, group: groupOf} = require('../../delivery/lib/application-env.cjs');
 
 test('migration preserves literal credentials and extraction isolates Secrets', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'battlefield-env-test-'));

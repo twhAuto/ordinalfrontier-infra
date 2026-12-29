@@ -15,10 +15,10 @@ Jenkins uses the same account. Host packages include libvirt/KVM, qemu-img,
 cloud-localds and OpenSSH. The runner downloads a checksum-pinned Terraform
 binary and Ubuntu image; the committed Terraform dependency lock pins the
 libvirt provider. The Ubuntu 24.04 pin is shared with host rehearsal in
-`infra/ansible/rehearsal-image.json` and uses a dated release-build URL. Outbound
+`foundation/ansible/rehearsal-image.json` and uses a dated release-build URL. Outbound
 HTTPS is needed for these downloads and guest apt.
 
-The reviewed defaults in [`infra/libvirt/vm.json`](../../infra/libvirt/vm.json) are:
+The reviewed defaults in [`foundation/libvirt/vm.json`](../../foundation/libvirt/vm.json) are:
 
 | Resource | Default |
 | --- | --- |
@@ -66,7 +66,7 @@ Substitute the registered operator and host ([registered facts](server-rebuild-c
 In another workstation terminal, from the reviewed checkout:
 
 ```bash
-python3 scripts/infra/seed-platform.py --jobs-only --url http://127.0.0.1:18080
+python3 services/scripts/seed-platform.py --jobs-only --url http://127.0.0.1:18080
 ```
 
 `--user` defaults to the registered Jenkins administrator. The API token is
@@ -162,7 +162,7 @@ this command neither mounts nor formats disks. Once an operator-owned mode-0700
 directory exists on that filesystem, copy a selected completed bundle:
 
 ```bash
-python3 scripts/infra/vm-state.py copy \
+python3 foundation/scripts/vm-state.py copy \
   --inventory /absolute/private/inventory.json \
   --bundle "$HOME"/.local/state/battlefield/k3s/recovery/SELECTED.vault \
   --destination /absolute/mounted-backup/private-directory
@@ -172,7 +172,7 @@ If canonical state is lost but the host and libvirt resources remain, restore a
 selected bundle using private file paths (mode 0600):
 
 ```bash
-python3 scripts/infra/vm-state.py restore \
+python3 foundation/scripts/vm-state.py restore \
   --inventory /absolute/private/inventory.json \
   --bundle /absolute/mounted-backup/private-directory/SELECTED.vault \
   --vault-password-file /absolute/private/vault-password
@@ -203,13 +203,13 @@ For a real disposable drill on an existing hypervisor with nested KVM, at least
 8 GiB available memory and 110 GiB available sparse-disk capacity:
 
 ```bash
-python3 scripts/infra/rehearse-vm.py \
+python3 foundation/scripts/rehearse-vm.py \
   --image /absolute/path/to/pinned-ubuntu-26.04.img \
   --evidence-dir /absolute/private/new-evidence-directory
 ```
 
 The outer guest uses the pinned Ubuntu 26.04 image from
-`infra/ansible/rehearsal-image.json`, 6 GiB RAM, a 48 GiB root disk and a separate
+`foundation/ansible/rehearsal-image.json`, 6 GiB RAM, a 48 GiB root disk and a separate
 48 GiB data disk. The nested VM uses reduced test sizes. The fixture performs
 actual plan/apply/reapply, rejected destroy, OS replacement with a retained data
 marker, encrypted state restore and hypervisor reboot/autostart. Destructive

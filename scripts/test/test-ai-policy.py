@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / 'scripts/ops/ai-policy.sh'
+SCRIPT = ROOT / 'delivery/scripts/ai-policy.sh'
 
 
 class AIPolicyTests(unittest.TestCase):
