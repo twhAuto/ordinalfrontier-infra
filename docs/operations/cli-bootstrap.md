@@ -148,7 +148,7 @@ profile needs a unique `id` and nonempty `supportedVersionPrefix`; a failed vers
 probe names these declared labels without exposing CLI output. Use
 standalone releases compatible with the target Ubuntu image. Bootstrap does not
 install arbitrary provider package trees. Provider account login remains
-interactive; follow the [Claude](claude-cli.md) and [Antigravity](antigravity-cli.md)
+interactive; follow the [Claude](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/claude-cli.md) and [Antigravity](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/antigravity-cli.md)
 guides inside the isolated worker account, keeping profiles disabled until
 isolation and provider checks pass.
 

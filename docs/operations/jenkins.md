@@ -341,18 +341,9 @@ checks as advisory.
 
 ## Production delivery
 
-A merge into `main` builds and signs a release but deploys nothing. Merging a changed
+A merge into the game's `main` [builds and signs a release](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/ci.md#main-build)
+but deploys nothing. Merging a changed
 [release pin](#release-pin) deploys the release that the pin names.
-
-The `main` build runs:
-
-1. Clean checkout, Go lint, backend and frontend coverage, source security,
-   deterministic AI evaluation and deployment-script checks.
-2. Publication of [changed images](#image-reuse) to GHCR, scanning of both images,
-   and frontend startup and static-asset verification of the exact pulled digest,
-   then attestation, signing and verification of the new images.
-3. Publication of the signed
-   [release file](supply-chain-runbook.md#artifact-identity-and-retention).
 
 `battlefield-platform/delivery` runs:
 
@@ -430,20 +421,6 @@ ssh -o IdentitiesOnly=yes -i ~/.ssh/battlefield-automation <operator>@<host> \
 To restore, stream the same decrypted output into `pg_restore --no-owner
 --exit-on-error --single-transaction` for the target database, whose roles must
 already exist, as in the [cluster move](k3s-delivery.md#move-production-to-a-new-cluster).
-
-### Image reuse
-
-A `main` build reuses an image from the latest signed
-[release file](supply-chain-runbook.md#artifact-identity-and-retention) when neither
-its folder (`backend/` or `frontend/`) nor `scripts/ci/publish-images.sh` has changed
-since the revision the image was built from. A reused image keeps its digest, source
-revision and signed evidence. Without a release file whose signature verifies, the
-build makes both images. The `Publish immutable images` log gives the decision for
-each image.
-
-Building an image also installs the current system packages, which a reused image
-does not get. Every build therefore scans both images. If the scan of a reused image
-fails, run the `main` pipeline with `REBUILD_IMAGES` to build both again.
 
 ### Release pin
 
@@ -528,7 +505,7 @@ Kubelet scrapes in production need trusted kubelet certificates; see
 | A new PR shows only build `#1` | Build numbering is local to each `PR-N` job; this is not evidence that history was deleted. |
 | A merged pin deploys nothing | Open **Git Polling Log** on `battlefield-platform/delivery`. If the job waits for the `battlefield-production-platform` lock, finish or stop the platform job that holds it. |
 | `battlefield-local` is offline | Run `systemctl --user status jenkins-agent`, confirm the controller is active, and restart the user service after fixing the reported error. |
-| Frontend exits with `default.conf.template: Permission denied` | Private agent checkouts use mode `0600`, so the Dockerfile must set readable config modes and a traversable template directory; keep `UMask=0077` on the agent. Run `./scripts/test/test-frontend-image.sh` before publishing the fix. |
+| Frontend exits with `default.conf.template: Permission denied` | Private agent checkouts use mode `0600`, so the Dockerfile must set readable config modes and a traversable template directory; keep `UMask=0077` on the agent. Run the game's [`test-frontend-image.sh`](https://github.com/twhAuto/autonomous_battlefield/blob/main/scripts/test/test-frontend-image.sh) before publishing the fix. |
 | Frontend proxy returns `502` | Confirm `API_UPSTREAM` renders as `battlefield-api.battlefield.svc.cluster.local:8080`, then check the frontend logs and the `battlefield-api` Service endpoints. |
 | `kind load docker-image` says the image is not present and is loading | Informational: kind is copying a host image into the cluster node. |
 

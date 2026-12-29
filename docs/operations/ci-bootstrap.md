@@ -141,10 +141,8 @@ contents, not paths; JSON-escape newlines when preparing PEM/configuration files
 The platform inputs have the same meanings as the [platform seeder](platform-jobs.md).
 Do not use fixture credentials outside the disposable rehearsal.
 
-Earlier releases also required `battlefield-local-secret-env` and
-`battlefield-production-access-token`. No pipeline uses them; remove both keys from
-`ci-credentials.json` (a fresh install rejects unknown IDs) and delete any leftover
-copies from **Manage Jenkins > Credentials**. Adoption ignores them.
+A fresh install rejects credential IDs in `ci-credentials.json` that this table does
+not list. Adoption ignores them.
 
 Fresh Jenkins starts with authentication required, signup disabled and the chosen
 administrator. After controller initialization succeeds, the temporary plaintext
@@ -212,9 +210,12 @@ its generated input files and private state allow identities to be retained.
 
 ## Validation
 
+The infrastructure suite reads the application's checkout; the
+[README](../../README.md#checks) describes that setting.
+
 ```bash
 python3 scripts/test/test-ci-bootstrap.py
-./scripts/test/test-deployment.sh
+./scripts/test/test-infra.sh
 # On a libvirt-capable operator host; uses synthetic credentials only:
 python3 scripts/test/run-ci-bootstrap-rehearsal.py \
   --evidence-dir "$HOME/ci-bootstrap-rehearsal-$(date +%Y%m%d-%H%M%S)"

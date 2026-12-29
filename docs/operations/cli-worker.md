@@ -269,49 +269,10 @@ notice; run `apply` to update them.
    battle. Confirm the selection, accepted plan and timing in history before
    resuming normal use.
 
-## Context prefetch comparison
+## Context prefetch
 
-First, the [comparison harness](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/ai-comparisons.md#live-comparisons)
-can run matched frozen synthetic contexts without changing a cluster. Its total
-session timings include worker completion and are separate from battle timings.
-
-Prefetch is the default for Codex/Claude battle profiles on every CLI worker,
-including production. On the registered test cluster, start a tool-fetch baseline
-with `HOST_CLI_PREFETCH_CONTEXT=false ./scripts/dev/run-k8s-cli-agent.sh codex` (or
-`claude`); `true` or an omitted variable gives prefetch. It is validated as
-`true`/`false` and written to the selected Codex/Claude profiles as `prefetchContext`.
-API workers and background generation retain their existing delivery paths.
-Do not run baseline and prefetch workers against the same profile concurrently:
-finish current battles and drain the existing worker before switching modes.
-
-Run short battles using identical scenario, factions, seed, model, effort and
-concurrency. Compare accepted-plan median/p95, failure/fallback count and tokens;
-record the code/prompt revision and `contextDelivery`. The context interval ends
-before CLI startup in prefetch mode and cannot by itself establish a speedup.
-Prompt v11 applies `tables-v1` compaction automatically whenever an encoding is
-smaller. There is no profile, session or environment toggle for compaction, and
-it is independent of the opt-in prefetch delivery mode described above. The
-comparison harness has no compaction variant: compare the old and new code/prompt
-revisions against the same frozen observations to evaluate this format change.
-Offline byte savings do not establish token savings or model decision quality.
-
-Deploy compact-capable workers first, then the gateway. New workers accept both
-context shapes; older prefetch workers can reject compact catalogs. The gateway
-starts serving the new format immediately on deployment. A coordinated deployment
-must ensure no old prefetch worker receives context from the new gateway. Full IDs
-and submission arguments are unchanged. If quality regresses, rollback requires
-reverting the compaction code and matching decoding instructions, assigning a new
-prompt version, and redeploying; there is no runtime switch. Keep the new workers
-while reverting the gateway because they also accept the old shape.
-
-From prompt v10 (retained in v11), prefetch puts frozen reference data ahead of identity and changing
-state, and removes repeated rules only for reviewed mechanics. Record serialized
-bytes separately from model tokens, and reported cached input separately from
-uncached input; a longer identical prefix alone does not establish a cache hit.
-API and tool-fetch CLI paths still put a request ID before the context tool result.
-Restart the worker without the `false` override after a baseline comparison. A
-production worker adopts prefetch when its binary is upgraded, because its
-configuration omits the setting. To return a production profile to tool-fetched
-context, add `prefetchContext: false` to that profile in the guest
-`/etc/battlefield-agent/config.yaml` and restart the worker; the Jenkins managed
-settings sync does not own this field.
+A production worker prefetches the decision context, because its configuration omits the
+setting. Do not edit the configuration in the guest to change that: `ACTION=verify` compares
+the whole file with the registered one, and a restart cancels active decisions. Compare
+prefetched with tool-fetched context on a local cluster, as the game's guide
+[describes](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/ai-comparisons.md#context-prefetch-in-real-battles).

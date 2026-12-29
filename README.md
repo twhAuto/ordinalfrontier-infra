@@ -11,11 +11,11 @@ delivery, Jenkins, monitoring and backups. The game itself is in
 | [`infra/`](infra/README.md) | Kubernetes files, Ansible, Terraform, K3s settings and Jenkins jobs |
 | [`scripts/`](scripts/) | The commands that use them: `infra/` for servers, `cd/` for delivery, `ops/` for operations, `ci/` for Jenkins and checks |
 | [`docs/operations/`](docs/operations/) | Runbooks. Start with [deployment](docs/operations/deployment.md), [Jenkins](docs/operations/jenkins.md) and [platform jobs](docs/operations/platform-jobs.md) |
+| [`docs/developer/`](docs/developer/) | [What each script does and how it is tested](docs/developer/tooling-guide.md), and the shared guides for agents |
 
 Production is changed only by the Jenkins jobs that read `main` of this repository, and by an
-operator who follows a runbook. Some runbook commands use scripts that exist only in
-`autonomous_battlefield`; run those in a checkout of it. The history up to the split was
-copied from that repository, and its commit messages link to the pull requests there.
+operator who follows a runbook. The history up to the split was copied from
+`autonomous_battlefield`, and its commit messages link to the pull requests there.
 
 ## The game's files
 
@@ -37,6 +37,7 @@ export BATTLEFIELD_APPLICATION_DIR=/path/to/autonomous_battlefield
 ./scripts/ci/check-policy.sh     # secrets, risky settings, Kubernetes schemas and policy
 python3 scripts/dev/shared-files.py check   # copies from wh-dev-tools
 python3 scripts/test/test-cross-review.py
+python3 scripts/test/test-doc-links.py      # links between the docs here
 python3 scripts/test/test-jenkins-jobs.py
 ```
 
