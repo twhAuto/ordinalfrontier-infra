@@ -18,6 +18,8 @@ Each layer has its own folder, with its files next to the commands that use them
 | [`docs/`](docs/) | Runbooks in `operations/`, and in `developer/` what each script does and how it is tested | |
 
 A separate Terraform reference for AWS is in [`foundation/aws/`](foundation/aws/README.md).
+To run something besides the game here, follow
+[add another application](docs/operations/add-application.md).
 
 Production is changed only by the Jenkins jobs that read `main` of this repository, and by an
 operator who follows a runbook. The history up to the split was copied from
