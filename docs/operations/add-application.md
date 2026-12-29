@@ -16,9 +16,14 @@ which files here name the game and have to change first. Nobody has followed it 
 | | A PostgreSQL server with its own volume, logins and backup key |
 | | Settings, secrets, a hostname and sign-in rules |
 
-Applications share no database, secret or login, so a fault or a leak in one does not reach
-the other. They do share memory, processors and disk. Before you start, compare what the new
-application needs with [`vm.json`](../../foundation/libvirt/vm.json) and with what is free.
+Applications share no database, secret or login, so a leaked login of one does not open the
+other's data. Two things they do share:
+
+- **Trust.** Every build runs as one user on one Jenkins agent and can reach production. A
+  harmful build of either application can therefore affect both, whatever their credentials.
+  See [the shared agent](jenkins.md#shared-ci-and-production-agent).
+- **Memory, processors and disk.** Before you start, compare what the new application needs
+  with [`vm.json`](../../foundation/libvirt/vm.json) and with what is free.
 
 ## What the application brings
 
@@ -27,9 +32,7 @@ checkout. Use the same paths as the game where you can, because then less has to
 
 | What | In the game |
 | --- | --- |
-| Kubernetes files for its workloads and its migration | `infra/deploy/base/application`, `infra/deploy/base/migration` |
-| Its route, its settings, and its alert rules and dashboards | `infra/deploy/base/application-route`, `application-settings`, `application-monitoring` |
-| What changes for a local cluster | `infra/deploy/overlays/local` |
+| Kubernetes files for its workloads, migration, route, settings, alert rules and dashboards, and what changes for a local cluster | See [Overlays](deployment.md#overlays) |
 | A list of its secret settings, and rules between them | `backend/settings/environment.json`, `scripts/lib/application-rules.cjs` |
 | A signed release file for each build of `main` | [Release file](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/releases.md#release-file) |
 | A load scenario | `backend/test/performance/k6-smoke.js` |
@@ -43,7 +46,12 @@ each one's contents and origin. The release file names every image by digest, ne
 
 Here, add a Kyverno policy for the new namespace with the application's image repositories and
 public key, like [`verify-images.yaml.template`](../../delivery/policy/verify-images.yaml.template).
-Give the cluster and Jenkins a registry login that can only read.
+Policies apply to the whole cluster, so the policy and its registry Secret need names of their
+own. With the game's names, a delivery of one application would replace the other's protection.
+
+Delivery checks the attestations once before the cluster does. Both must ask for the same ones,
+and the game's also need one for its AI settings, which another application may not have. Give
+the cluster and Jenkins a registry login that can only read.
 
 ### Settings
 
@@ -61,8 +69,8 @@ Production secrets are in one private file, which Jenkins holds as a file creden
 checks it against the application's list and creates one Kubernetes Secret for each group in
 that list. Choose the groups so that each workload gets only what it uses.
 
-Put the credentials in a Jenkins folder of the application's own. The game's jobs then cannot
-read them, and its own jobs cannot read the game's.
+Put the credentials in a Jenkins folder of the application's own, so that no job uses another
+application's by mistake. This does not protect them from a harmful build, as described above.
 
 ### Migrations
 
@@ -104,7 +112,8 @@ tunnel may reach the application's pods from outside the cluster.
 | [`kubernetes-deployment.sh`](../../delivery/lib/kubernetes-deployment.sh), and `smoke-test.sh`, `rollback.sh` and `capture-rollback-images.sh` in `delivery/scripts` | The names of workloads, Secrets and images |
 | [`k3s-delivery.py`](../../delivery/lib/k3s-delivery.py) | The namespace and the volumes whose storage it checks |
 | [`render-limited-launch.py`](../../delivery/scripts/render-limited-launch.py) | The tunnel's routes and the network policies |
-| [`verify-images.yaml.template`](../../delivery/policy/verify-images.yaml.template) | The namespace, two images and an attestation for the game's AI settings |
+| [`verify-images.yaml.template`](../../delivery/policy/verify-images.yaml.template), and `apply-kyverno-policy.sh` and `verify-registry-images.sh` in `delivery/scripts` | The policy, its registry Secret, the namespace, two images and the attestation for AI settings |
+| [`rehearse-k3s-delivery.py`](../../delivery/scripts/rehearse-k3s-delivery.py), [`k3s-config.py`](../../foundation/scripts/k3s-config.py) | The namespace, volumes and image that a rehearsal expects |
 | [`services/infrastructure`](../../services/infrastructure) | The namespace, PostgreSQL and the Secrets |
 | [`gateway.yaml`](../../services/gateway/gateway.yaml) | Routes are accepted only from the game's namespace |
 | [`services/observability`](../../services/observability), [`services/logging-collector`](../../services/logging-collector) | The monitoring stack runs in the game's namespace. Metrics and logs come only from there |
@@ -120,7 +129,11 @@ which of them really differ. Collect those in one file per application under `en
 2. Move the monitoring stack into a namespace of its own, because it then serves two
    applications. Its volume does not move by itself; decide first whether to keep its history.
 3. Add the new application's file, and run it on a local cluster.
-4. Rehearse its delivery on a temporary cluster with
-   [`rehearse-k3s-delivery.py`](../../delivery/scripts/rehearse-k3s-delivery.py).
-5. Create its credentials and its job, then deliver it to production. Check afterwards that
-   the game's pods did not restart.
+4. Adapt the rehearsal to the new application and to the moved monitoring stack, then
+   [rehearse its delivery](k3s-delivery.md#disposable-delivery-rehearsal) on a temporary cluster.
+5. Create its credentials and its job. Deploy the first release by hand with
+   [`deploy.sh`](../../delivery/scripts/deploy.sh) and its verified images. This creates the
+   database and runs the migrations. The job cannot do it, because it refuses a database that
+   has no migration yet; keep that check.
+6. Start the job by hand once. From then on, a changed pin starts it. Check that the game's
+   pods did not restart.
