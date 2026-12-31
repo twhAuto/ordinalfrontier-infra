@@ -99,6 +99,8 @@ RELEASE_CACHE = HOME / '.cache/autonomous-battlefield/cli-worker'
 RELEASE_MAX_BYTES = 512 * 1024 * 1024
 # Decisions time out after three minutes by default; five minutes also covers a claim in flight.
 DRAIN_SECONDS = 300
+# Spans several starts of a worker that systemd restarts every few seconds.
+SIGNAL_RETRY_SECONDS = 30
 
 
 def production_worker_secret(path=PRODUCTION_ENV):
@@ -465,13 +467,15 @@ try:
 except Exception:
     status = None
 main, group = show('MainPID'), show('ControlGroup')
+# systemd reports process 0 for a stopped worker, and between the restarts of a failing one.
+running = main != '0'
 # CLI decisions run as child processes of the worker. An unreadable count is never idle.
 try:
-    processes = pathlib.Path('/sys/fs/cgroup' + group + '/cgroup.procs').read_text().split()
+    processes = pathlib.Path('/sys/fs/cgroup' + group + '/cgroup.procs').read_text().split() if running else []
     children = len([p for p in processes if p != main])
 except OSError:
     children = None
-print(json.dumps({'health': health, 'status': status, 'children': children}))
+print(json.dumps({'health': health, 'status': status, 'running': running, 'children': children}))
 '''
 
 GUEST_CHECK_RELEASE = r'''
@@ -1005,6 +1009,7 @@ class Worker:
         A worker with drain support stops claiming first, and resumes if the wait times
         out. An older worker cannot stop claiming: the job waits for it to be idle and
         restarts at once, so a decision claimed in that moment can still fall back.
+        A worker that keeps failing has no process between two starts, so it runs no decision.
         """
         if not guest['worker_active']:
             return
@@ -1016,11 +1021,22 @@ class Worker:
                 return idle[-2:] == [True, True]
             self.wait_for(settled, DRAIN_SECONDS, 'CLI decisions were still running after 5 minutes; nothing was changed')
             return
-        self.signal_worker('SIGUSR1')
+
+        def stopped():
+            return not self.guest_python(GUEST_ACTIVITY, {})['running']
+
+        def drained():
+            activity = self.guest_python(GUEST_ACTIVITY, {})
+            return not activity['running'] or (activity['status'] or {}).get('active') == 0
+        try:
+            self.signal_worker('SIGUSR1')
+        except ValueError as error:
+            # Between two starts there is no process to signal; a running worker must accept it.
+            self.wait_for(stopped, SIGNAL_RETRY_SECONDS, str(error))
+            return
         with self.resuming_on_failure(guest):
             try:
-                self.wait_for(lambda: (self.guest_python(GUEST_ACTIVITY, {})['status'] or {}).get('active') == 0,
-                              DRAIN_SECONDS, 'drain timed out')
+                self.wait_for(drained, DRAIN_SECONDS, 'drain timed out')
             except ValueError as error:
                 raise ValueError('CLI decisions were still running after 5 minutes; the worker resumed claiming '
                                  'and nothing was changed') from error

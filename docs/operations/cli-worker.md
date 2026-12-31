@@ -136,10 +136,13 @@ until no CLI decision is running, for at most five minutes:
   `SIGUSR1`, so the worker stops claiming and finishes running decisions, then
   waits for `active` to reach 0. On a timeout, or if a later step fails, it sends
   `SIGUSR2` to resume claims and reports that nothing was changed.
-- **Older workers** cannot stop claiming, and `SIGUSR1` would stop them. The job
-  never signals them. It waits until the worker has no child processes in two checks
-  in a row, then restarts at once. A decision claimed in that moment still falls back.
-  This applies only to upgrading a worker that predates drain support.
+- **Workers that do not serve `/status`**, such as older releases, cannot stop claiming,
+  and `SIGUSR1` could stop them. The job never signals them. It waits until the worker
+  has no child processes in two checks in a row, then restarts at once. A decision
+  claimed in that moment still falls back.
+- **A worker that fails and is restarted by systemd again and again** has no process
+  between two starts, so it runs no decision. The job counts that moment as idle and
+  continues with the update.
 
 Secret syncs and restarts of an unhealthy worker do not drain: such a worker cannot
 claim decisions.
@@ -259,7 +262,8 @@ notice; run `apply` to update them.
    promotion to `main` and [production delivery](jenkins.md#production-delivery), run `battlefield-platform/cli`
    with `ACTION=plan`. Review its repairs before approving `ACTION=apply`.
    The job extracts the worker from the deployed production image. The gateway
-   requires `selectionVersion: 1` and returns HTTP 409 for incompatible claims.
+   requires the task protocol version of its own release and answers any other
+   worker with HTTP 409. Such a worker exits and restarts until it is upgraded.
 3. Catalog edits reach the VM through the worker binary upgrade. When profile
    references change, `sync-worker-config` validates them with
    `agent -check-config` after the worker upgrade. It preserves credentials,
