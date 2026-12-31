@@ -270,18 +270,15 @@ cluster_deploy_validate_artifacts() {
 
 cluster_deploy_prepare_database_secret() {
   local target_file="$1"
-  local database_url=""
   local gateway_database_url=""
   local legacy_database_url=""
   local line
   local staged
 
   node "${project_dir}/delivery/lib/application-env.cjs" extract "${secret_file}" "${target_file}" database
-  # Only the private staged copy receives the derived gateway connection string.
   chmod 600 "${target_file}"
   while IFS= read -r line; do
     case "${line}" in
-      DATABASE_URL=*) database_url="${line#DATABASE_URL=}" ;;
       AI_GATEWAY_DATABASE_URL=*) gateway_database_url="${line#AI_GATEWAY_DATABASE_URL=}" ;;
       MCP_DATABASE_URL=*) legacy_database_url="${line#MCP_DATABASE_URL=}" ;;
     esac
@@ -296,12 +293,8 @@ cluster_deploy_prepare_database_secret() {
     echo "Using legacy MCP_DATABASE_URL as AI_GATEWAY_DATABASE_URL; rename it in ${secret_file}."
   fi
   if [[ -z "${gateway_database_url}" ]]; then
-    if [[ -z "${database_url}" ]]; then
-      echo "DATABASE_URL must be set in ${secret_file}." >&2
-      return 1
-    fi
-    gateway_database_url="${database_url}"
-    echo "No AI_GATEWAY_DATABASE_URL supplied; reusing DATABASE_URL for this local deployment."
+    echo "AI_GATEWAY_DATABASE_URL must be set in ${secret_file}." >&2
+    return 1
   fi
   # Stage both names with one value: a legacy gateway pod that restarts before the
   # application rollout (for example after a failed migration) still needs the old key.

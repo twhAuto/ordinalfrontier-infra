@@ -29,7 +29,7 @@ promotion copies OCI referrers and verifies the unchanged subject digest; see
 
 Before treating this environment as production-ready, review the account-specific
 plan and IAM permissions, populate secrets, configure workload identity and
-application ingress, and point `DATABASE_URL` at private RDS with TLS. Run migrations
+application ingress, and point every database address at private RDS with TLS. Run migrations
 before application rollout, then verify secret rotation, backup restoration, pod
 disruption, failed-rollout recovery and teardown. Keep the application metric
 contract and use the [observability requirements](../../docs/operations/observability.md#storage-and-access-by-environment)

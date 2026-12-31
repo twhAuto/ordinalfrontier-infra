@@ -17,6 +17,8 @@ BACKEND = 'ghcr.io/test/backend@sha256:' + 'a' * 64
 # age's documented example public key; the fake age below only checks it is passed.
 RECIPIENT = 'age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p'
 FRONTEND = 'ghcr.io/test/frontend@sha256:' + 'b' * 64
+LOGINS = {'DATABASE_URL': 'battlefield', 'API_DATABASE_URL': 'api', 'ENGINE_DATABASE_URL': 'engine',
+          'AI_GATEWAY_DATABASE_URL': 'gateway'}
 
 
 class DeliveryTests(unittest.TestCase):
@@ -51,7 +53,8 @@ class DeliveryTests(unittest.TestCase):
                                 'BF_URL=https://play.example.com\nBF_KUBECONFIG=kubeconfig\nBF_KUBELET_CA_FILE=ca.pem\n'
                                 'BF_BACKUP_RECIPIENT=' + RECIPIENT + '\n')
         (self.directory / '.env').write_text('POSTGRES_DB=battlefield\nPOSTGRES_USER=battlefield\nPOSTGRES_PASSWORD=synthetic\n'
-            'DATABASE_URL=postgres://battlefield:synthetic@battlefield-postgres:5432/battlefield\nBATTLEFIELD_AUTH_MODE=cloudflare\n'
+            + ''.join(f'{name}=postgres://{login}:synthetic@battlefield-postgres:5432/battlefield\n' for name, login in LOGINS.items()) +
+            'BATTLEFIELD_AUTH_MODE=cloudflare\n'
             'BATTLEFIELD_ACCESS_ISSUER=https://fixture.cloudflareaccess.com\nBATTLEFIELD_ACCESS_AUDIENCE=' + 'c'*64 + '\n'
             'BATTLEFIELD_PUBLIC_ORIGIN=https://play.example.com\nBATTLEFIELD_ACCESS_ROLES={"admin":["owner@example.com"]}\n'
             'BATTLEFIELD_AGENT_SECRET=' + 'd'*32 + '\nBATTLEFIELD_MCP_CAPABILITY_SECRET=' + 'e'*32 + '\n')
@@ -285,6 +288,20 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
         self.assertFalse((self.directory/'migration.yaml').exists())
         self.assertFalse((self.directory/'observability.yaml').exists())
         self.assertTrue(any('verify' in c for c in self.calls))
+
+    def test_a_component_without_a_database_login_of_its_own_stops_the_delivery_before_mutation(self):
+        env=self.directory/'.env'
+        complete=env.read_text()
+        for name in ('API_DATABASE_URL','ENGINE_DATABASE_URL','AI_GATEWAY_DATABASE_URL'):
+            line=next(line for line in complete.splitlines(True) if line.startswith(name+'='))
+            shared=line.replace(LOGINS[name]+':',LOGINS['DATABASE_URL']+':').replace('\n','?sslmode=disable\n')
+            for case,replacement in (('missing',''),('shared',shared)):
+                with self.subTest(name=name,case=case):
+                    env.write_text(complete.replace(line,replacement))
+                    result=self.run_script('deploy.sh','f'*40,ok=False)
+                    self.assertIn(name+': each component needs a database login of its own',result.stderr)
+                    self.assertNotIn('synthetic',result.stdout+result.stderr)
+                    self.assertFalse(any(any(v in c for v in ['apply','delete','patch','create']) for c in self.calls),self.calls)
 
     def test_wrong_identity_driver_platform_and_supply_chain_fail_before_mutation(self):
         for settings in ({'LIVE_UID':'other'},{'CLUSTER_DRIVER':'kind'},{'K3S_VERSION':'wrong'},
