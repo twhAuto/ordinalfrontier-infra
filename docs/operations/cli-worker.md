@@ -142,7 +142,8 @@ until no CLI decision is running, for at most five minutes:
   claimed in that moment still falls back.
 - **A worker that fails and is restarted by systemd again and again** has no process
   between two starts, so it runs no decision. The job counts that moment as idle and
-  continues with the update.
+  continues with the update. If the worker recovers just then, a decision that it claims
+  before the job restarts it still falls back.
 
 Secret syncs and restarts of an unhealthy worker do not drain: such a worker cannot
 claim decisions.

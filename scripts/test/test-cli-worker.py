@@ -589,10 +589,17 @@ class DrainTests(unittest.TestCase):
         instance, calls = self.worker_with([starting, accepting, BETWEEN_STARTS])
         instance.drain(healthy(worker_health=0)['guest'])
         self.assertEqual(calls, ['SIGUSR1'])
+        # A process that does not answer may still run a decision.
+        instance, calls = self.worker_with([starting, starting])
+        with self.assertRaisesRegex(ValueError, 'resumed claiming and nothing was changed'):
+            instance.drain(healthy(worker_health=0)['guest'])
+        self.assertEqual(calls, ['SIGUSR1', 'SIGUSR2'])
 
     def test_a_failed_drain_signal_is_an_error_only_while_the_worker_runs(self):
         running = {'running': True, 'status': {'draining': False, 'active': 1}}
-        for readings, succeeds in (([running, BETWEEN_STARTS], True), ([running, running], False)):
+        # Without the signal it still claims, so an idle worker is no better.
+        idle = {'running': True, 'status': {'draining': False, 'active': 0}}
+        for readings, succeeds in (([running, BETWEEN_STARTS], True), ([running, running], False), ([idle, idle], False)):
             instance, calls = self.worker_with(readings)
             instance.ssh = lambda key, remote, data=None, timeout=120: calls.append(remote) or mock.Mock(returncode=1)
             with self.subTest(readings=readings):
