@@ -267,9 +267,8 @@ setting, edit that copy, upload it over the credential's file on the
 `battlefield-platform/delivery`.
 
 The settings must match the pinned release. A delivery stops before it changes the
-cluster when the release needs a setting that is missing, or does not know one that is
-there. Its message names the setting to add or remove. Check this also before you pin an
-earlier release.
+cluster when the file lacks a setting that the release needs, or has one that the release
+does not know. Check this also before you pin an earlier release.
 
 The credential removes the standing copy from the agent user's home; it does not
 isolate the file. While a delivery or CLI worker job has it bound, a build running
@@ -373,7 +372,9 @@ but deploys nothing. Merging a changed
 
 Every rollout applies the production `.env` and restarts the application pods, even
 when no image changed. To apply a settings change, start the delivery job by hand; it
-deploys the pinned release again.
+deploys the pinned release again. The settings reach the cluster before the backup and the
+migration, which creates new database logins. If either fails, a pod that restarts cannot
+sign in with a new login: repair the cause and deliver again.
 
 [Deployment components](deployment.md#deployment-components) lists what each rollout
 stage applies, and the

@@ -294,7 +294,8 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
         complete=env.read_text()
         for name in ('API_DATABASE_URL','ENGINE_DATABASE_URL','AI_GATEWAY_DATABASE_URL'):
             line=next(line for line in complete.splitlines(True) if line.startswith(name+'='))
-            for case,replacement in (('missing',''),('shared',line.replace(LOGINS[name]+':',LOGINS['DATABASE_URL']+':'))):
+            shared=line.replace(LOGINS[name]+':',LOGINS['DATABASE_URL']+':').replace('\n','?sslmode=disable\n')
+            for case,replacement in (('missing',''),('shared',shared)):
                 with self.subTest(name=name,case=case):
                     env.write_text(complete.replace(line,replacement))
                     result=self.run_script('deploy.sh','f'*40,ok=False)
