@@ -529,6 +529,10 @@ class ApplyTests(unittest.TestCase):
                                  ('drain', True), ('guest', 'config'), ('ssh', 'sudo -n systemctl restart battlefield-worker')])
 
 
+# What the guest reports while systemd waits to restart a failed worker.
+BETWEEN_STARTS = {'health': 0, 'status': None, 'running': False, 'children': 0}
+
+
 class DrainTests(unittest.TestCase):
     def worker_with(self, activities):
         instance = object.__new__(worker.Worker)
@@ -547,13 +551,14 @@ class DrainTests(unittest.TestCase):
         return instance, calls
 
     def test_a_drainable_worker_stops_claiming_until_idle(self):
-        busy, idle = {'status': {'draining': True, 'active': 1}}, {'status': {'draining': True, 'active': 0}}
+        busy = {'running': True, 'status': {'draining': True, 'active': 1}}
+        idle = {'running': True, 'status': {'draining': True, 'active': 0}}
         instance, calls = self.worker_with([busy, idle])
         instance.drain(healthy()['guest'])
         self.assertEqual(calls, ['SIGUSR1'])
 
     def test_a_drain_timeout_resumes_claims_and_changes_nothing(self):
-        busy = {'status': {'draining': True, 'active': 1}}
+        busy = {'running': True, 'status': {'draining': True, 'active': 1}}
         instance, calls = self.worker_with([busy, busy])
         with self.assertRaisesRegex(ValueError, 'resumed claiming and nothing was changed'):
             instance.drain(healthy()['guest'])
@@ -577,6 +582,33 @@ class DrainTests(unittest.TestCase):
             instance, calls = self.worker_with(readings)
             with self.subTest(readings=readings), self.assertRaisesRegex(ValueError, 'nothing was changed'):
                 instance.drain(healthy(drain_supported=False)['guest'])
+
+    def test_a_drainable_worker_that_keeps_failing_is_idle_between_two_starts(self):
+        starting = {'running': True, 'status': None}
+        accepting = {'running': True, 'status': {'draining': False, 'active': 4}}
+        instance, calls = self.worker_with([starting, accepting, BETWEEN_STARTS])
+        instance.drain(healthy(worker_health=0)['guest'])
+        self.assertEqual(calls, ['SIGUSR1'])
+        # A process that does not answer may still run a decision.
+        instance, calls = self.worker_with([starting, starting])
+        with self.assertRaisesRegex(ValueError, 'resumed claiming and nothing was changed'):
+            instance.drain(healthy(worker_health=0)['guest'])
+        self.assertEqual(calls, ['SIGUSR1', 'SIGUSR2'])
+
+    def test_a_failed_drain_signal_is_an_error_only_while_the_worker_runs(self):
+        running = {'running': True, 'status': {'draining': False, 'active': 1}}
+        # Without the signal it still claims, so an idle worker is no better.
+        idle = {'running': True, 'status': {'draining': False, 'active': 0}}
+        for readings, succeeds in (([running, BETWEEN_STARTS], True), ([running, running], False), ([idle, idle], False)):
+            instance, calls = self.worker_with(readings)
+            instance.ssh = lambda key, remote, data=None, timeout=120: calls.append(remote) or mock.Mock(returncode=1)
+            with self.subTest(readings=readings):
+                if succeeds:
+                    instance.drain(healthy()['guest'])
+                else:
+                    with self.assertRaisesRegex(ValueError, 'Could not signal the CLI worker'):
+                        instance.drain(healthy()['guest'])
+                self.assertEqual(len(calls), 1)
 
     def test_an_inactive_worker_needs_no_drain(self):
         instance, calls = self.worker_with([])
@@ -1262,6 +1294,26 @@ class GuestScriptTests(unittest.TestCase):
         self.assertNotIn('old-old', json.dumps(result))
         self.assertEqual(result['binary_sha256'], hashlib.sha256(self.binary.read_bytes()).hexdigest())
         self.assertIsNone(result['status'])
+
+    def activity(self, main, group):
+        """Run the activity script with these systemd properties and a process list under the root."""
+        (self.root / 'bin/systemctl').write_text(
+            f'#!/bin/sh\ncase "$3" in MainPID) echo "{main}";; ControlGroup) echo "{group}";; esac\n')
+        code = (worker.GUEST_ACTIVITY.replace("'/sys/fs/cgroup'", repr(str(self.root / 'cgroup')))
+                .replace('127.0.0.1:8083', '127.0.0.1:9'))
+        result = subprocess.run([sys.executable, '-c', code], input=b'{}', capture_output=True, env=self.process_env, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def test_activity_counts_a_running_workers_children_and_none_between_two_starts(self):
+        for group, processes in (('', '1\n2\n3\n'), ('/worker', '700\n701\n')):
+            (self.root / ('cgroup' + group)).mkdir()
+            (self.root / ('cgroup' + group) / 'cgroup.procs').write_text(processes)
+        self.assertEqual(self.activity('700', '/worker'), {'health': 0, 'status': None, 'running': True, 'children': 1})
+        # Without a group the path is the root group's, whose processes are not the worker's.
+        self.assertEqual(self.activity('0', ''), BETWEEN_STARTS)
+        # An unreadable answer never counts as idle.
+        self.assertEqual(self.activity('', '/gone'), {'health': 0, 'status': None, 'running': True, 'children': None})
 
     def staged(self, content):
         path = self.root / 'staged'
