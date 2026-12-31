@@ -85,8 +85,9 @@ source "${project_dir}/delivery/lib/deployment-components.sh"
 secret_file="${test_dir}/jenkins-credential"
 target_file="${test_dir}/secret.env"
 database_url='postgres://battlefield:password@postgres:5432/battlefield?sslmode=disable'
+gateway_url='postgres://gateway:password@postgres:5432/battlefield?sslmode=disable'
 
-printf 'DATABASE_URL=%s\n' "${database_url}" >"${secret_file}"
+printf 'DATABASE_URL=%s\nAI_GATEWAY_DATABASE_URL=%s\n' "${database_url}" "${gateway_url}" >"${secret_file}"
 chmod 400 "${secret_file}"
 
 cluster_deploy_prepare_database_secret "${target_file}" >/dev/null
@@ -96,13 +97,13 @@ if [[ "$(stat -c '%a' "${target_file}")" != "600" ]]; then
   exit 1
 fi
 
-if ! grep -Fxq "AI_GATEWAY_DATABASE_URL=${database_url}" "${target_file}"; then
-  echo "Staged database secret did not inherit DATABASE_URL for AI_GATEWAY_DATABASE_URL." >&2
+if ! grep -Fxq "DATABASE_URL=${database_url}" "${target_file}" || ! grep -Fxq "AI_GATEWAY_DATABASE_URL=${gateway_url}" "${target_file}"; then
+  echo "Staged database secret must keep each address as it is." >&2
   exit 1
 fi
 
 if [[ "$(grep -c '^AI_GATEWAY_DATABASE_URL=' "${target_file}")" != "1" || "$(grep -c '^MCP_DATABASE_URL=' "${target_file}")" != "1" ]] ||
-  ! grep -Fxq "MCP_DATABASE_URL=${database_url}" "${target_file}"; then
+  ! grep -Fxq "MCP_DATABASE_URL=${gateway_url}" "${target_file}"; then
   echo "Staged database secret must contain one AI_GATEWAY_DATABASE_URL and a matching legacy MCP_DATABASE_URL." >&2
   exit 1
 fi
@@ -115,12 +116,17 @@ if ! grep -Fxq "AI_GATEWAY_DATABASE_URL=${legacy_url}" "${target_file}" || ! gre
   echo "Staged database secret must carry the legacy MCP_DATABASE_URL under both names." >&2
   exit 1
 fi
-printf 'DATABASE_URL=%s\nMCP_DATABASE_URL=%s\nAI_GATEWAY_DATABASE_URL=%s\n' "${database_url}" "${legacy_url}" "${database_url}" >"${secret_file}"
+printf 'DATABASE_URL=%s\nMCP_DATABASE_URL=%s\nAI_GATEWAY_DATABASE_URL=%s\n' "${database_url}" "${legacy_url}" "${gateway_url}" >"${secret_file}"
 if cluster_deploy_prepare_database_secret "${target_file}" >/dev/null 2>&1; then
   echo "Conflicting gateway database URLs were accepted." >&2
   exit 1
 fi
 printf 'DATABASE_URL=%s\n' "${database_url}" >"${secret_file}"
+if cluster_deploy_prepare_database_secret "${target_file}" >/dev/null 2>&1; then
+  echo "A gateway without a database address of its own was accepted." >&2
+  exit 1
+fi
+printf 'DATABASE_URL=%s\nAI_GATEWAY_DATABASE_URL=%s\n' "${database_url}" "${gateway_url}" >"${secret_file}"
 chmod 400 "${secret_file}"
 
 image_source=registry
@@ -201,7 +207,8 @@ done
   unset TARGET_URL ZAP_TARGET_URL IMAGE_SOURCE ENFORCE_SUPPLY_CHAIN_POLICY
   registration="${test_dir}/production"
   mkdir -p "${registration}"
-  printf 'DATABASE_URL=%s\nBATTLEFIELD_AUTH_MODE=cloudflare\nBATTLEFIELD_AUTH_ENABLED=true\n' "${database_url}" >"${registration}/.env"
+  printf 'DATABASE_URL=%s\nAI_GATEWAY_DATABASE_URL=%s\nBATTLEFIELD_AUTH_MODE=cloudflare\nBATTLEFIELD_AUTH_ENABLED=true\n' \
+    "${database_url}" "${gateway_url}" >"${registration}/.env"
   cp "${registration}/.env" "${registration}/original.env"
   touch "${registration}/kubeconfig"
   cat >"${registration}/deployment.env" <<PROFILE

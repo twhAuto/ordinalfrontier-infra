@@ -7,12 +7,16 @@ const os = require('node:os');
 const path = require('node:path');
 const {main, read, validate, profile, group: groupOf} = require('../../delivery/lib/application-env.cjs');
 
+const databases = {DATABASE_URL:'postgres://owner:password@db/battlefield',API_DATABASE_URL:'postgres://api:password@db/battlefield',
+  ENGINE_DATABASE_URL:'postgres://engine:password@db/battlefield',AI_GATEWAY_DATABASE_URL:'postgres://gateway:password@db/battlefield'};
+
 test('migration preserves literal credentials and extraction isolates Secrets', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'battlefield-env-test-'));
   try {
     const database = path.join(dir,'database'); const auth = path.join(dir,'auth');
     const ai = path.join(dir,'ai'); const members = path.join(dir,'members'); const target = path.join(dir,'.env');
-    fs.writeFileSync(database, 'POSTGRES_DB=battlefield\r\nPOSTGRES_USER=battlefield\r\nPOSTGRES_PASSWORD=p=a#ss$word\r\nDATABASE_URL=postgres://example\r\n');
+    fs.writeFileSync(database, 'POSTGRES_DB=battlefield\r\nPOSTGRES_USER=battlefield\r\nPOSTGRES_PASSWORD=p=a#ss$word\r\n'
+      +Object.entries(databases).map(([key,value])=>key+'='+value+'\r\n').join(''));
     fs.writeFileSync(auth, 'BATTLEFIELD_ADMIN_PASSWORD=a long $(literal) password\nBATTLEFIELD_AUTH_MODE=local-password\nBATTLEFIELD_ADMIN_USERNAME=admin\nBATTLEFIELD_SESSION_SECRET='+'a'.repeat(32)+'\n');
     fs.writeFileSync(ai, 'OPENAI_API_KEY=key\nBATTLEFIELD_AGENT_SECRET='+ 'w'.repeat(32)+'\nBATTLEFIELD_MCP_CAPABILITY_SECRET='+ 'm'.repeat(32)+'\n');
     fs.writeFileSync(members, 'BATTLEFIELD_MEMBERS_API_TOKEN=private-token\n');
@@ -60,7 +64,7 @@ test('migration preserves literal credentials and extraction isolates Secrets', 
 });
 
 test('a deployment stops on an invalid setting, an unknown name or a broken application rule', () => {
-  const values = new Map(Object.entries({POSTGRES_DB:'battlefield',POSTGRES_USER:'battlefield',POSTGRES_PASSWORD:'password',DATABASE_URL:'postgres://example',
+  const values = new Map(Object.entries({POSTGRES_DB:'battlefield',POSTGRES_USER:'battlefield',POSTGRES_PASSWORD:'password',...databases,
     BATTLEFIELD_AGENT_SECRET:'w'.repeat(32),BATTLEFIELD_MCP_CAPABILITY_SECRET:'m'.repeat(32),BATTLEFIELD_AUTH_MODE:'disabled-development'}));
   validate(values,'dev');
   // The application's rules run too: this mode is for development only.

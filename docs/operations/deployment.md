@@ -46,6 +46,14 @@ development login modes. Use distinct, randomly generated worker and MCP capabil
 Keep provider availability false until intentionally configured; CLI availability
 requires verified isolation.
 
+The API, the engine and the AI gateway each need a
+[database login of their own](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/database.md#deployment-and-access).
+A script of the game writes the missing ones into the file, with random passwords, and
+prints only their names. The next delivery creates them in PostgreSQL:
+```bash
+"$BATTLEFIELD_APPLICATION_DIR/scripts/dev/add-database-logins.cjs" path/to/.env
+```
+
 Add `BF_TUNNEL_ID`, `BF_TUNNEL_CREDENTIALS_FILE=tunnel-credentials.json`,
 and a digest-pinned `BF_TUNNEL_IMAGE` to production `deployment.env`.
 Install this application's tunnel credential JSON at that relative path.
@@ -305,7 +313,7 @@ Unsigned Kind development through `IMAGE_SOURCE=local` is not promotion evidence
 - Account for database-pool multiplication. Each replica currently permits up
   to ten connections, so the total possible connections grow with every API and
   engine pod.
-- Keep `DATABASE_URL` out of Git, image layers, ConfigMaps, logs, and command
+- Keep database addresses out of Git, image layers, ConfigMaps, logs, and command
   examples containing real credentials.
 - Production requires Cloudflare Access identity verification; follow the
   [production access runbook](access.md). Password/cookie authentication is only for

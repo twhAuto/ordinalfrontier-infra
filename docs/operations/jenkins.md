@@ -266,6 +266,11 @@ setting, edit that copy, upload it over the credential's file on the
 `battlefield-platform` folder's **Credentials** page, then start
 `battlefield-platform/delivery`.
 
+The settings must match the pinned release. A delivery stops before it changes the
+cluster when the release needs a setting that is missing, or does not know one that is
+there. Its message names the setting to add or remove. Check this also before you pin an
+earlier release.
+
 The credential removes the standing copy from the agent user's home; it does not
 isolate the file. While a delivery or CLI worker job has it bound, a build running
 on another of the agent's executors can read the temporary copy; see

@@ -354,7 +354,9 @@ def main():
                 command('delivery/scripts/setup-environment.sh','production','default','k3s',BACKUP_RECIPIENT=recipient)
                 env['KUBECONFIG']=str(registration/'kubeconfig')
                 app={'POSTGRES_DB':'battlefield','POSTGRES_USER':'battlefield','POSTGRES_PASSWORD':'synthetic-delivery-only',
-                    'DATABASE_URL':'postgres://battlefield:synthetic-delivery-only@battlefield-postgres:5432/battlefield?sslmode=disable',
+                    **{name:f'postgres://{login}:synthetic-delivery-only@battlefield-postgres:5432/battlefield?sslmode=disable'
+                       for name,login in (('DATABASE_URL','battlefield'),('API_DATABASE_URL','battlefield_api_login'),
+                                          ('ENGINE_DATABASE_URL','battlefield_engine_login'),('AI_GATEWAY_DATABASE_URL','battlefield_ai_gateway_login'))},
                     'BATTLEFIELD_AUTH_MODE':'cloudflare','BATTLEFIELD_ACCESS_ISSUER':'https://fixture.cloudflareaccess.com',
                     'BATTLEFIELD_ACCESS_AUDIENCE':'a'*64,'BATTLEFIELD_PUBLIC_ORIGIN':'https://fixture.example.com',
                     'BATTLEFIELD_ACCESS_ROLES':'{"admin":["owner@example.com"]}','BATTLEFIELD_AGENT_SECRET':'b'*32,

@@ -23,6 +23,9 @@ class PreparationTests(unittest.TestCase):
         tunnel = '12345678-1234-1234-1234-123456789012'
         values = dict(POSTGRES_DB='battlefield', POSTGRES_USER='battlefield', POSTGRES_PASSWORD='existing',
             DATABASE_URL='postgres://battlefield:existing@battlefield-postgres/battlefield',
+            API_DATABASE_URL='postgres://api:existing@battlefield-postgres/battlefield',
+            ENGINE_DATABASE_URL='postgres://engine:existing@battlefield-postgres/battlefield',
+            AI_GATEWAY_DATABASE_URL='postgres://gateway:existing@battlefield-postgres/battlefield',
             BATTLEFIELD_AGENT_SECRET='a'*64, BATTLEFIELD_MCP_CAPABILITY_SECRET='b'*64,
             BATTLEFIELD_AUTH_MODE='cloudflare', BATTLEFIELD_ACCESS_ISSUER='https://team.cloudflareaccess.com',
             BATTLEFIELD_ACCESS_AUDIENCE='c'*64, BATTLEFIELD_PUBLIC_ORIGIN='https://play.example.com',
