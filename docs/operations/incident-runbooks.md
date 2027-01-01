@@ -2,8 +2,8 @@
 
 Use this guide when an alert fires or players report a problem. Each section says what to
 look at, what to do and how to see that it worked. Every alert of the game links to its
-section with `runbook_url`; Prometheus shows alerts on its
-[alerts page](observability.md#run-the-local-stack), and nothing sends them to you.
+section with `runbook_url`. Nothing sends alerts to you:
+[Prometheus](#before-you-change-anything) lists them.
 
 | What you see | Section |
 | --- | --- |
@@ -40,6 +40,13 @@ readonly_sql() {
 readonly_sql <<<'SELECT now();'
 ```
 
+For the PromQL, forward Prometheus of the same cluster in a second shell with the same exports.
+Then `http://localhost:9090` has `/alerts`, `/targets` and the query page:
+
+```bash
+kubectl port-forward --namespace battlefield service/battlefield-prometheus 9090:9090
+```
+
 A restart deletes the pod's own log, and replacing the Prometheus or Tempo pod deletes its
 metrics or traces. [Save the evidence](#save-evidence-and-escalate) before you restart
 anything. If a delivery ran shortly before the problem, read its build log first. A failed
@@ -66,7 +73,7 @@ component and the pod.
    | `OOMKilled` or repeated restarts | Save the previous log. For PostgreSQL continue at [the database](#the-database-is-saturated); otherwise correct the limit or the cause in a release |
    | `configuration_load_failed` or `database_connect_retry` in the log | The settings or the database are the cause, not the pod. Continue at [the API](#the-api-returns-errors) |
    | `ImagePullBackOff`, or a Kyverno message in the events | Follow the [supply-chain runbook](supply-chain-runbook.md) |
-   | The pod is ready and only the scrape fails | Read the target's error on the [targets page](observability.md#run-the-local-stack) of Prometheus. A timeout points at a network policy: read the pod's with `kubectl describe networkpolicy --namespace battlefield`. A delivery sets them, not the monitoring job |
+   | The pod is ready and only the scrape fails | Read the target's error on the `/targets` page of Prometheus. A timeout points at a network policy: read the pod's with `kubectl describe networkpolicy --namespace battlefield`. A delivery sets them, not the monitoring job |
 
 3. It worked when `up{job="battlefield-pods"}` is 1 for every pod.
 
@@ -335,7 +342,15 @@ situation safe and stopping there, when:
      deployment/battlefield-api deployment/battlefield-engine deployment/battlefield-ai-gateway
    ```
 
-3. Check that no other session is left. This must return no row within a minute:
+3. Wait until their pods are gone. A pod that is still ending can connect and write again, so do
+   not go on if this fails:
+
+   ```bash
+   kubectl wait --for=delete pod --namespace battlefield --timeout=2m \
+     --selector 'app.kubernetes.io/component in (api, engine, ai-gateway, migration)'
+   ```
+
+4. Check that no other session is left. This must return no row:
 
    ```sql
    SELECT pid, usename, state FROM pg_stat_activity
