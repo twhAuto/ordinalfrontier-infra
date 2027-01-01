@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Check that the network policies name real pods and ports, and forget no connection.
+
+A policy with a wrong label denies a connection without any error. Requires PyYAML.
+"""
+import sys
+sys.dont_write_bytecode = True
+import unittest
+
+import cluster_workloads as cluster
+
+
+class NetworkPolicyTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.documents = cluster.documents()
+        cls.pods = cluster.workloads(cls.documents)
+        cls.delivered = cluster.launch.network_policies()
+        cls.policies = cls.delivered + cluster.resources('NetworkPolicy', cls.documents)
+
+    def matching(self, selector, namespace=cluster.NAMESPACE):
+        return [pod for pod in self.pods if pod['namespace'] == namespace and cluster.selects(selector, pod['labels'])]
+
+    def test_everything_not_listed_is_denied(self):
+        last = self.delivered[-1]
+        self.assertEqual(last['spec'], {'podSelector': {}, 'policyTypes': ['Ingress'], 'ingress': []})
+        self.assertEqual([policy for policy in self.delivered[:-1] if not policy['spec']['podSelector'].get('matchLabels')], [])
+        # An empty list of peers or ports would admit everyone, or every port.
+        for policy in self.policies:
+            for rule in policy['spec']['ingress']:
+                self.assertTrue(rule['from'] and rule['ports'], policy['metadata']['name'])
+                self.assertTrue(all(peer.get('podSelector', {}).get('matchLabels') for peer in rule['from']), policy['metadata']['name'])
+
+    def test_every_rule_names_a_pod_that_exists_and_a_port_that_it_opens(self):
+        for policy in self.policies:
+            name, spec = policy['metadata']['name'], policy['spec']
+            receivers = self.matching(spec['podSelector'])
+            self.assertTrue(receivers, name)
+            for rule in spec['ingress']:
+                for port in rule['ports']:
+                    for receiver in receivers:
+                        self.assertIn(port['port'], receiver['ports'].values(), f"{name}: {receiver['name']}")
+                for peer in rule['from']:
+                    namespace = peer.get('namespaceSelector', {}).get('matchLabels', {}).get(
+                        'kubernetes.io/metadata.name', cluster.NAMESPACE)
+                    # Envoy Gateway creates its pods itself, so no manifest shows their labels.
+                    if namespace != 'envoy-gateway-system':
+                        self.assertTrue(self.matching(peer['podSelector'], namespace), f'{name}: {peer}')
+
+    def test_every_service_has_a_sender(self):
+        for service in cluster.resources('Service', self.documents):
+            receivers = self.matching({'matchLabels': service['spec']['selector']})
+            self.assertTrue(receivers, service['metadata']['name'])
+            for entry in service['spec']['ports']:
+                target = entry.get('targetPort', entry['port'])
+                port = receivers[0]['ports'].get(target, target)
+                self.assertTrue(any(cluster.admits(policy, {'namespace': 'envoy-gateway-system', 'labels': cluster.launch.GATEWAY[
+                    'podSelector']['matchLabels']}, receivers[0], port) or any(
+                    cluster.admits(policy, sender, receivers[0], port) for sender in self.pods) for policy in self.policies),
+                    f"{service['metadata']['name']}:{port} has no allowed sender")
+
+    def test_prometheus_reaches_every_scraped_pod(self):
+        prometheus, = self.matching(cluster.launch.PROMETHEUS['podSelector'])
+        scraped = [pod for pod in self.pods if pod['scraped']]
+        self.assertTrue(scraped)
+        for pod in scraped:
+            self.assertTrue(any(cluster.admits(policy, prometheus, pod, pod['scraped']) for policy in self.policies), pod['name'])
+
+
+if __name__ == '__main__':
+    unittest.main()
