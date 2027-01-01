@@ -55,12 +55,10 @@ restarting it after K3s profile adoption retargets the connection without
 reinstalling the worker or copying cluster credentials into the VM. See
 [moving production to a new cluster](k3s-delivery.md#move-production-to-a-new-cluster).
 
-The host units keep their pre-rename names (`battlefield-mcp-bridge` and
-`battlefield-mcp-proxy`), and the bridge still forwards `service/battlefield-mcp`.
-In-cluster agents use the same name through `ai.mcpUrl`. That Service is an alias
-for the AI gateway: the deploy script points it at the new pods only once their
-rollout is ready, then retires the legacy Deployment. It is removed after the units
-and `ai.mcpUrl` switch to `battlefield-ai-gateway`.
+The host units `battlefield-mcp-bridge` and `battlefield-mcp-proxy` connect the VM to
+the AI gateway: the bridge forwards `service/battlefield-ai-gateway`. In-cluster
+agents reach the gateway through the alias Service `battlefield-mcp`, which
+`ai.mcpUrl` names and the delivery applies with the application.
 
 ## Isolation boundary
 

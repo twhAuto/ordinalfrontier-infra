@@ -176,15 +176,6 @@ cluster_deploy_capture_current_images() {
       -o jsonpath='{.spec.template.spec.containers[?(@.name=="ai-gateway")].image}' \
       2>/dev/null || true
   )"
-  if [[ -z "${current_gateway_image}" ]]; then
-    # First rollout after the rename: the gateway still runs as battlefield-mcp.
-    current_gateway_image="$(
-      cluster_deploy_kube get deployment/battlefield-mcp \
-        --namespace "${namespace}" \
-        -o jsonpath='{.spec.template.spec.containers[?(@.name=="mcp")].image}' \
-        2>/dev/null || true
-    )"
-  fi
   current_frontend_image="$(
     cluster_deploy_kube get deployment/battlefield-frontend \
       --namespace "${namespace}" \
@@ -269,38 +260,11 @@ cluster_deploy_validate_artifacts() {
 }
 
 cluster_deploy_prepare_database_secret() {
-  local target_file="$1"
-  local gateway_database_url=""
-  local legacy_database_url=""
-  local line
-  local staged
-
-  node "${project_dir}/delivery/lib/application-env.cjs" extract "${secret_file}" "${target_file}" database
-  chmod 600 "${target_file}"
-  while IFS= read -r line; do
-    case "${line}" in
-      AI_GATEWAY_DATABASE_URL=*) gateway_database_url="${line#AI_GATEWAY_DATABASE_URL=}" ;;
-      MCP_DATABASE_URL=*) legacy_database_url="${line#MCP_DATABASE_URL=}" ;;
-    esac
-  done <"${target_file}"
-
-  if [[ -n "${gateway_database_url}" && -n "${legacy_database_url}" && "${gateway_database_url}" != "${legacy_database_url}" ]]; then
-    echo "AI_GATEWAY_DATABASE_URL and legacy MCP_DATABASE_URL disagree in ${secret_file}; set only AI_GATEWAY_DATABASE_URL." >&2
-    return 1
-  fi
-  if [[ -z "${gateway_database_url}" && -n "${legacy_database_url}" ]]; then
-    gateway_database_url="${legacy_database_url}"
-    echo "Using legacy MCP_DATABASE_URL as AI_GATEWAY_DATABASE_URL; rename it in ${secret_file}."
-  fi
-  if [[ -z "${gateway_database_url}" ]]; then
+  node "${project_dir}/delivery/lib/application-env.cjs" extract "${secret_file}" "$1" database
+  if ! grep -q '^AI_GATEWAY_DATABASE_URL=.' "$1"; then
     echo "AI_GATEWAY_DATABASE_URL must be set in ${secret_file}." >&2
     return 1
   fi
-  # Stage both names with one value: a legacy gateway pod that restarts before the
-  # application rollout (for example after a failed migration) still needs the old key.
-  staged="$(grep -v -e '^AI_GATEWAY_DATABASE_URL=' -e '^MCP_DATABASE_URL=' "${target_file}" || true)"
-  printf '%s\nAI_GATEWAY_DATABASE_URL=%s\nMCP_DATABASE_URL=%s\n' \
-    "${staged}" "${gateway_database_url}" "${gateway_database_url}" >"${target_file}"
 }
 
 cluster_deploy_prepare_ai_secret() {
@@ -584,7 +548,6 @@ cluster_deploy_migration() {
 
 cluster_deploy_application() {
   local deployment
-  local legacy_gateway
 
   echo "Deploying selected application components for revision ${image_tag}..."
 
@@ -649,17 +612,9 @@ EOF
 
   application_update_started=1
   cluster_deploy_kube apply -k "${rollout_overlays}/application"
-  # Without a legacy gateway there is nothing to drain, so route the alias now. Only
-  # a successful empty lookup means absent; an API error must not reroute traffic.
-  if ! legacy_gateway="$(cluster_deploy_kube get deployment/battlefield-mcp \
-    --namespace "${namespace}" --ignore-not-found -o name)"; then
-    echo "Could not determine whether the legacy battlefield-mcp gateway exists." >&2
-    return 1
-  fi
-  if [[ -z "${legacy_gateway}" ]]; then
-    cluster_deploy_route_gateway_alias
-  fi
-
+  # The agents reach the gateway under this name until a release gives them its own.
+  cluster_deploy_kube apply --namespace "${namespace}" \
+    -f "${project_dir}/delivery/transition/ai-gateway-alias-service.yaml"
   if [[ "${force_restart}" == "1" ]] || deployment_component_selected infrastructure; then
     cluster_deploy_kube rollout restart \
       deployment/battlefield-api \
@@ -675,18 +630,7 @@ EOF
       --namespace "${namespace}" \
       --timeout="${rollout_timeout}"
   done
-  # Route the alias and retire the pre-rename gateway only once its replacement is
-  # ready; until then the alias keeps selecting the legacy pods.
-  cluster_deploy_route_gateway_alias
-  cluster_deploy_kube delete deployment/battlefield-mcp networkpolicy/battlefield-mcp-agent-only \
-    --namespace "${namespace}" \
-    --ignore-not-found
   application_update_started=0
-}
-
-cluster_deploy_route_gateway_alias() {
-  cluster_deploy_kube apply --namespace "${namespace}" \
-    -f "${project_dir}/delivery/transition/ai-gateway-alias-service.yaml"
 }
 
 cluster_deploy_report_workload_failure() {

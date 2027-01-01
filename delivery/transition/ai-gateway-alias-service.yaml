@@ -1,7 +1,5 @@
-# Pre-rename alias for the AI gateway. The deploy script applies it only once the
-# gateway rollout is ready (or at once when no legacy battlefield-mcp Deployment
-# exists), so it never routes to unready pods. In-cluster agents (ai.mcpUrl) and the
-# CLI host bridge use it until both are switched to battlefield-ai-gateway.
+# The AI gateway under its earlier name, which ai.mcpUrl of the release still gives to the
+# agents in the cluster. The delivery applies it together with the application.
 
 apiVersion: v1
 kind: Service
