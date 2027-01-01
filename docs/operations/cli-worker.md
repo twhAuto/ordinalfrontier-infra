@@ -71,7 +71,7 @@ Apply repairs only what is needed:
 - **`start-vm`:** starts the VM and waits for SSH.
 - **`restart-bridge`:** restarts `battlefield-mcp-bridge`. Its `kubectl port-forward` stays bound to the gateway pod it started with, so it stops working after every gateway rollout until restarted. The watchdog does this automatically once installed.
 - **`retarget-bridge`:** changes a bridge that was registered with the gateway's earlier Service name, `battlefield-mcp`, to `battlefield-ai-gateway`, then restarts it. It updates the installed unit files and the host's ownership marker, and the registered copies in `cli.files/` once the bridge reaches the gateway. A run that stops before that leaves the change to the next plan, which proposes it again. An installed unit file with any other content than its registered copy, before or after this change, stops the run without changing the bridge files.
-- **`sync-worker-secret`:** replaces only the `BATTLEFIELD_AGENT_SECRET` line of `/etc/battlefield-agent/worker.env` with the [CLI worker's secret](#secret-rotation) from the production `.env`, which Jenkins binds from its [`battlefield-production-application-env` credential](jenkins.md#production-application-configuration). It also updates the bootstrap ownership marker's fingerprint for that file and restarts `battlefield-worker`.
+- **`sync-worker-secret`:** replaces only the `BATTLEFIELD_AGENT_SECRET` line of `/etc/battlefield-agent/worker.env` with the [CLI worker's secret](#secret-rotation) from the production `.env`, which Jenkins binds from its [`battlefield-production-application-env` credential](jenkins.md#production-application-configuration). It [drains](#draining) the worker first, updates the bootstrap ownership marker's fingerprint for that file and restarts `battlefield-worker`.
 - **`restart-worker`:** restarts an inactive or unhealthy worker.
 - **`enable-worker`:** re-enables a worker that is running but disabled, so it survives a reboot.
 - **`resume-worker`:** resumes claims on a worker that an interrupted run left draining.
@@ -135,7 +135,7 @@ matches neither the registration nor the release is reported and never replaced.
 Restarting the worker cancels running decisions. Each reports its failure as the
 worker stops, so the engine falls back for that turn without waiting out the decision
 timeout.
-Before a restart for a new worker binary, CLI release or settings, the job waits
+Before a restart for a new secret, worker binary, CLI release or settings, the job waits
 until no CLI decision is running, for at most five minutes:
 
 - **Workers with drain support** serve `GET /status` on the
@@ -152,8 +152,7 @@ until no CLI decision is running, for at most five minutes:
   continues with the update. If the worker recovers just then, a decision that it claims
   before the job restarts it still falls back.
 
-Secret syncs and restarts of an unhealthy worker do not drain: such a worker cannot
-claim decisions.
+Restarts of an unhealthy worker do not drain: such a worker cannot claim decisions.
 
 `reach-guest` means the job cannot log in with the automation key. Run the
 authorization step, then plan again. A guest whose machine or hardware identity
@@ -250,16 +249,20 @@ shared secret expects.
 To replace the CLI worker's secret while it keeps working:
 
 1. In the production `.env`, move the present value to
-   `BATTLEFIELD_PREVIOUS_CLI_AGENT_SECRET`, and set `BATTLEFIELD_CLI_AGENT_SECRET` to a new
-   random value of at least 32 characters.
+   `BATTLEFIELD_PREVIOUS_CLI_AGENT_SECRET`, and set `BATTLEFIELD_CLI_AGENT_SECRET` to the
+   output of `openssl rand -hex 32`.
    [Update the Jenkins credential](jenkins.md#production-application-configuration).
-2. Start `battlefield-platform/delivery`. The AI gateway then accepts both values.
-3. Run `apply` on this job, which gives the worker the new value.
+2. Start `battlefield-platform/delivery`. The AI gateway then accepts both values. The build
+   ends **unstable**, because the worker still has the earlier one.
+3. Run `apply` on this job, which gives the worker the new value, and then `verify`. Continue
+   only when `verify` reports no problem.
 4. Remove `BATTLEFIELD_PREVIOUS_CLI_AGENT_SECRET`, update the credential and start the
    delivery again. The earlier value stops working.
 
-Between steps 2 and 4 the worker can use either value, so a step that fails is repeated
-and nothing has to be undone. When the value has leaked, leave the previous setting out and
+Between steps 2 and 4 the worker can use either value, so nothing has to be undone when a
+step fails: repeat it. Only an `apply` that stops between writing `worker.env` and its
+fingerprint cannot be repeated. The job then reports a drifted `worker.env`, which needs a
+reviewed bootstrap change. When the value has leaked, leave the previous setting out and
 skip step 4: the worker is refused between the delivery and `apply`.
 
 The agent in the cluster gets its secret from the delivery. Replace it the same way with

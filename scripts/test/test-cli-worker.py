@@ -71,6 +71,9 @@ class SecretTests(unittest.TestCase):
         for value in ('', 'short'):
             with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'BATTLEFIELD_CLI_AGENT_SECRET'):
                 worker.production_worker_secret(self.env(shared + own + value + '\n'))
+        # The wrong line was removed: the cluster agent's secret must not take its place.
+        with self.assertRaisesRegex(ValueError, 'BATTLEFIELD_CLI_AGENT_SECRET'):
+            worker.production_worker_secret(self.env(shared + previous))
 
     def test_bound_application_file_replaces_the_profile_default(self):
         bound = self.env('BATTLEFIELD_AGENT_SECRET=' + SECRET + '\n')
@@ -512,6 +515,19 @@ class ApplyTests(unittest.TestCase):
         instance.upgrade_worker = lambda guest: calls.append(('upgrade', guest['worker_active']))
         instance.apply(['sync-worker-secret', 'upgrade-worker'], SECRET)
         self.assertEqual(calls, [('guest', 'secret'), ('upgrade', True)])
+
+    def test_secret_sync_drains_first_and_resumes_if_the_sync_fails(self):
+        instance, calls = self.worker_with(healthy(secret_matches=False)['guest'])
+        instance.drain = lambda guest: calls.append(('drain', guest['worker_active']))
+        instance.apply(['sync-worker-secret'], SECRET)
+        self.assertEqual(calls, [('drain', True), ('guest', 'secret')])
+        calls.clear()
+        def failing(code, request):
+            raise ValueError('worker environment has unexpected settings; not changed')
+        instance.guest_python = failing
+        with self.assertRaisesRegex(ValueError, 'unexpected settings'):
+            instance.apply(['sync-worker-secret'], SECRET)
+        self.assertEqual(calls, [('drain', True), ('ssh', 'sudo -n systemctl kill --kill-whom=main --signal=SIGUSR2 battlefield-worker')])
 
     def test_resume_signals_a_draining_worker(self):
         instance, calls = self.worker_with(healthy(draining=True)['guest'])

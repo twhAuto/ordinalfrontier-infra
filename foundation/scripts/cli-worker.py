@@ -55,7 +55,7 @@ MARKER = '/etc/battlefield-cli-bootstrap/guest.json'
 # Every agent reads its secret under this name. The production env file holds the CLI
 # worker's under a name of its own, or under this one when both agents share a secret.
 SECRET_KEY = 'BATTLEFIELD_AGENT_SECRET'
-CLI_SECRET_KEY = 'BATTLEFIELD_CLI_AGENT_SECRET'
+CLI_SECRET_KEYS = ('BATTLEFIELD_CLI_AGENT_SECRET', 'BATTLEFIELD_PREVIOUS_CLI_AGENT_SECRET')
 SECRET = re.compile(r'[A-Za-z0-9_+/=-]{32,512}')
 PUBLISHED = ('replace-with-',)
 RETIRED = 'local-development-capability-secret-change-me'
@@ -120,7 +120,8 @@ def production_worker_secret(path=PRODUCTION_ENV):
             if key in values:
                 raise ValueError('Duplicate setting in the production env file')
             values[key] = value
-    key = CLI_SECRET_KEY if CLI_SECRET_KEY in values else SECRET_KEY
+    # With either CLI setting the other key belongs to the cluster's agent and must not reach the VM.
+    key = CLI_SECRET_KEYS[0] if any(name in values for name in CLI_SECRET_KEYS) else SECRET_KEY
     secret = values.get(key, '')
     if not SECRET.fullmatch(secret) or secret.startswith(PUBLISHED) or secret == RETIRED:
         raise ValueError(key + ' in the production env file is missing, malformed or a published placeholder')
@@ -1015,13 +1016,15 @@ class Worker:
     def repair_guest(self, repairs, secret, guest):
         """Perform exactly the reviewed guest repairs, in a safe order.
 
-        A worker with the wrong secret claims nothing, so the secret sync restarts it
-        without draining. Restarts for a new binary or settings wait for running decisions.
+        Restarts for a new secret, binary or settings wait for running decisions. While a
+        secret is replaced, the gateway still accepts the worker's earlier one.
         """
         key = self.private(AUTOMATION_KEY)
         restart = 'restart-worker' in repairs
         if 'sync-worker-secret' in repairs:
-            self.guest_python(GUEST_SYNC, {'secret': secret})  # Restarts the worker itself.
+            self.drain(guest)
+            with self.resuming_on_failure(guest):
+                self.guest_python(GUEST_SYNC, {'secret': secret})  # Restarts the worker itself.
             restart = False
             guest = dict(guest, worker_active=True)  # It can claim now, so later restarts must drain.
         if 'upgrade-worker' in repairs:

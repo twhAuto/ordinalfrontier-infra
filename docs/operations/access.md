@@ -164,9 +164,9 @@ credentials through Cloudflare's supported flow, update only the tunnel Secret
 from the new private credentials file, and restart the deployment. Then revoke the
 old credential and check that the old connector can no longer connect.
 
-Rotating the worker control secret requires updating the AI gateway and every
-worker; rotating the capability-signing secret requires only the AI gateway and
-invalidates active jobs.
+Each agent has its own worker secret, which is
+[replaced](cli-worker.md#secret-rotation) without an interruption. Rotating the
+capability-signing secret requires only the AI gateway and invalidates active jobs.
 
 To retire the deployment, stop the connectors and the worker first, then remove the
 DNS route, the Access application and its policies, and the tunnel resources and

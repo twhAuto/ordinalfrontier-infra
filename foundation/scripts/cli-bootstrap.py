@@ -369,7 +369,7 @@ def worker_secret(args, data, config, server):
     path = config['host']['home'] + '/' + PRODUCTION_ENV
     if args.local:
         return worker.production_worker_secret(path)
-    constants = ''.join(f'{name} = {getattr(worker, name)!r}\n' for name in ('SECRET_KEY', 'CLI_SECRET_KEY', 'SECRET', 'PUBLISHED', 'RETIRED'))
+    constants = ''.join(f'{name} = {getattr(worker, name)!r}\n' for name in ('SECRET_KEY', 'CLI_SECRET_KEYS', 'SECRET', 'PUBLISHED', 'RETIRED'))
     code = inspect.getsource(worker.production_worker_secret).replace(
         'def production_worker_secret(path=PRODUCTION_ENV):', 'def production_worker_secret(path):') + '''
 import json, re, sys
