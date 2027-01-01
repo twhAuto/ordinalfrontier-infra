@@ -56,9 +56,8 @@ reinstalling the worker or copying cluster credentials into the VM. See
 [moving production to a new cluster](k3s-delivery.md#move-production-to-a-new-cluster).
 
 The host units `battlefield-mcp-bridge` and `battlefield-mcp-proxy` connect the VM to
-the AI gateway: the bridge forwards `service/battlefield-ai-gateway`. In-cluster
-agents reach the gateway through the alias Service `battlefield-mcp`, which
-`ai.mcpUrl` names and the delivery applies with the application.
+the AI gateway: the bridge forwards `service/battlefield-ai-gateway`, the Service that
+in-cluster agents use too.
 
 ## Isolation boundary
 
