@@ -171,7 +171,7 @@ class PlanningTests(unittest.TestCase):
         self.assertIn('MCP bridge does not reach the AI gateway', problems)
         self.assertIn('boot start or bridge watchdog is not installed', problems)
         mismatch = worker.Worker.problems(healthy(secret_matches=False, gateway_accepts_worker_secret=False))
-        self.assertIn('CLI worker secret differs from production', mismatch)
+        self.assertIn('CLI worker does not use the secret from production', mismatch)
         self.assertIn('AI gateway rejects the production worker secret', mismatch)
         drift = worker.Worker.problems(healthy(marker_matches=False, worker_enabled=False))
         self.assertIn('CLI worker environment differs from its registered content; inspect it, it is not repaired automatically', drift)
@@ -1336,10 +1336,10 @@ class GuestScriptTests(unittest.TestCase):
         bin_dir = self.root / 'bin'
         bin_dir.mkdir()
         systemctl = bin_dir / 'systemctl'
-        systemctl.write_text('#!/bin/sh\necho "$@" >> "$CALLS"\n[ "$1" = is-active ] && echo active\n[ "$1" = is-enabled ] && echo enabled\nexit 0\n')
+        systemctl.write_text('#!/bin/sh\necho "$@" >> "$CALLS"\n[ "$1" = is-active ] && echo active\n[ "$1" = is-enabled ] && echo enabled\n[ "$1" = show ] && echo "$STARTED"\nexit 0\n')
         systemctl.chmod(0o755)
         self.calls = self.root / 'calls'
-        self.process_env = dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ['PATH'], CALLS=str(self.calls))
+        self.process_env = dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ['PATH'], CALLS=str(self.calls), STARTED='@9999999999')
 
     def script(self, code):
         code = (code.replace("pathlib.Path('/etc/battlefield-agent/worker.env')", f"pathlib.Path({str(self.env)!r})")
@@ -1428,6 +1428,14 @@ class GuestScriptTests(unittest.TestCase):
         self.assertNotIn('old-old', json.dumps(result))
         self.assertEqual(result['binary_sha256'], hashlib.sha256(self.binary.read_bytes()).hexdigest())
         self.assertIsNone(result['status'])
+
+    def test_inspect_notices_a_worker_that_still_runs_on_the_earlier_secret(self):
+        payload = {'secret_sha256': hashlib.sha256(b'old-old-old-old-old-old-old-old-old').hexdigest(), 'executables': []}
+        os.utime(self.env, (1000, 1000))
+        for started, matches in (('@999', False), ('@1000', True), ('', True)):
+            with self.subTest(started=started):
+                self.process_env['STARTED'] = started
+                self.assertEqual(self.run_script(worker.GUEST_INSPECT, payload)['secret_matches'], matches)
 
     def activity(self, main, group):
         """Run the activity script with these systemd properties and a process list under the root."""

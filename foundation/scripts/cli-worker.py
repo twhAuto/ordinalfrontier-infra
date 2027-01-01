@@ -324,7 +324,8 @@ GUEST_INSPECT = r'''
 import hashlib, json, pathlib, subprocess, sys, urllib.request
 request = json.loads(sys.stdin.read())
 expected = request['secret_sha256']
-env = pathlib.Path('/etc/battlefield-agent/worker.env').read_bytes()
+env_file = pathlib.Path('/etc/battlefield-agent/worker.env')
+env = env_file.read_bytes()
 secret = [line.split(b'=', 1)[1] for line in env.splitlines() if line.startswith(b'BATTLEFIELD_AGENT_SECRET=')]
 marker = pathlib.Path('/etc/battlefield-cli-bootstrap/guest.json')
 try:
@@ -333,6 +334,9 @@ except ValueError:
     files = {}
 def unit(*args):
     return subprocess.run(['systemctl', *args, 'battlefield-worker'], capture_output=True, text=True).stdout.strip()
+# A worker that started before the file was written still uses the secret from before.
+started = unit('show', '--property=ExecMainStartTimestamp', '--value', '--timestamp=unix')
+loaded = not started.startswith('@') or int(started[1:]) >= int(env_file.stat().st_mtime)
 try:
     health = urllib.request.urlopen('http://127.0.0.1:8083/healthz', timeout=5).status
 except Exception:
@@ -345,7 +349,7 @@ executables = {name: pathlib.Path('/usr/local/bin/' + name) for name in request[
 print(json.dumps({
     'machine_id': pathlib.Path('/etc/machine-id').read_text().strip(),
     'domain_uuid': pathlib.Path('/sys/class/dmi/id/product_uuid').read_text().strip().lower(),
-    'secret_matches': len(secret) == 1 and hashlib.sha256(secret[0]).hexdigest() == expected,
+    'secret_matches': loaded and len(secret) == 1 and hashlib.sha256(secret[0]).hexdigest() == expected,
     'config_sha256': hashlib.sha256(pathlib.Path('/etc/battlefield-agent/config.yaml').read_bytes()).hexdigest(),
     'marker_matches': (not files) or files.get('/etc/battlefield-agent/worker.env') == hashlib.sha256(env).hexdigest(),
     'worker_active': unit('is-active') == 'active',
@@ -1373,7 +1377,7 @@ def guest_problems(guest):
     checks = [
         (guest['identity_matches'], 'CLI guest identity differs from the registration'),
         (guest['marker_matches'], 'CLI worker environment differs from its registered content; inspect it, it is not repaired automatically'),
-        (guest['secret_matches'], 'CLI worker secret differs from production'),
+        (guest['secret_matches'], 'CLI worker does not use the secret from production'),
         (guest['worker_active'] and guest['worker_health'] == 204, 'CLI worker service is not healthy'),
         (guest['worker_enabled'], 'CLI worker service is not enabled for reboot'),
         (guest['config_registered'] or guest['config_pending'], 'CLI worker configuration differs from its registered content; inspect it, it is not repaired automatically'),

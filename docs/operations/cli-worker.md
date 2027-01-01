@@ -241,10 +241,10 @@ The production `.env` is the single source of truth. It holds one secret for eac
 `BATTLEFIELD_CLI_AGENT_SECRET` for this worker and `BATTLEFIELD_AGENT_SECRET` for the agent
 in the cluster, each of which
 [reaches only its own jobs](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/system-architecture.md#worker-identity).
-In the guest, the worker reads its secret under the name `BATTLEFIELD_AGENT_SECRET`. Without
-`BATTLEFIELD_CLI_AGENT_SECRET` in the production `.env`, this job and the
-[CLI bootstrap](cli-bootstrap.md) use `BATTLEFIELD_AGENT_SECRET`, which a release with one
-shared secret expects.
+In the guest, the worker reads its secret under the name `BATTLEFIELD_AGENT_SECRET`. When the
+production `.env` has neither this setting nor `BATTLEFIELD_PREVIOUS_CLI_AGENT_SECRET`, this
+job and the [CLI bootstrap](cli-bootstrap.md) use `BATTLEFIELD_AGENT_SECRET`, which a
+release with one shared secret expects.
 
 To replace the CLI worker's secret while it keeps working:
 
@@ -255,7 +255,8 @@ To replace the CLI worker's secret while it keeps working:
 2. Start `battlefield-platform/delivery`. The AI gateway then accepts both values. The build
    ends **unstable**, because the worker still has the earlier one.
 3. Run `apply` on this job, which gives the worker the new value, and then `verify`. Continue
-   only when `verify` reports no problem.
+   only when `verify` reports no problem: it also checks that the worker has started since
+   the value was written.
 4. Remove `BATTLEFIELD_PREVIOUS_CLI_AGENT_SECRET`, update the credential and start the
    delivery again. The earlier value stops working.
 
@@ -266,8 +267,8 @@ reviewed bootstrap change. When the value has leaked, leave the previous setting
 skip step 4: the worker is refused between the delivery and `apply`.
 
 The agent in the cluster gets its secret from the delivery. Replace it the same way with
-`BATTLEFIELD_AGENT_SECRET` and `BATTLEFIELD_PREVIOUS_AGENT_SECRET`, without step 3. During
-the delivery the new agent can restart until the new gateway serves; its jobs wait.
+`BATTLEFIELD_AGENT_SECRET` and `BATTLEFIELD_PREVIOUS_AGENT_SECRET`, without step 3, and while
+no battle runs: an API job that runs during the delivery can fail.
 
 ## Delivery check
 
