@@ -6,6 +6,7 @@ import os
 import ssl
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -124,6 +125,10 @@ elif 'pg_dump' in text or 'pg_restore' in text:
         # The real pg_restore --list stops after the table of contents; the script must drain the rest.
         assert 'cat >/dev/null' in text, text
         sys.stdin.read()
+elif 'wait' in args and 'job/battlefield-migrate' in args:
+    import time
+    time.sleep(float(os.environ.get('MIGRATION_RUNS','0')))
+    sys.exit(int(os.environ.get('MIGRATION_EXIT','0')))
 elif 'create secret' in text: print('{}')
 elif 'config view' in text: print('synthetic-kubeconfig')
 elif 'get pvc' in text: print('{"items":[]}')
@@ -329,6 +334,31 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
                 sessions=[' '.join(c) for c in self.calls if 'pg_stat_activity' in ' '.join(c)]
                 self.assertTrue(sessions)
                 self.assertNotIn('query',sessions[0].split('from pg_stat_activity')[0])
+
+    def migration_calls(self):
+        """What the delivery did with the migration Job after it created it."""
+        calls=[json.loads(line) for line in self.log.read_text().splitlines()]
+        created,=[i for i,c in enumerate(calls) if '-k' in c and c[c.index('-k')+1].endswith('/migration')]
+        return [c[3] for c in calls[created+1:] if any('battlefield-migrate' in part for part in c) and c[3]!='get']
+
+    def test_no_migration_outlives_a_delivery(self):
+        # A finished Job stays, so that its log can be read later.
+        self.run_script('deploy.sh','f'*40)
+        self.assertEqual(self.migration_calls(),['wait','logs'])
+        self.run_script('deploy.sh','f'*40,ok=False,MIGRATION_EXIT='1')
+        self.assertEqual(self.migration_calls(),['wait','logs','delete'])
+        self.assertIn('--cascade=foreground',self.calls[-1])
+        # The lock helper stops the delivery, waits for its cleanup and answers 130.
+        self.log.write_text('')
+        with subprocess.Popen(['bash',str(self.project/'delivery/scripts/deploy.sh'),'f'*40],env=self.env|{'MIGRATION_RUNS':'40'},
+                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True) as delivery:
+            deadline=time.monotonic()+30
+            while '"wait", "--for=condition=complete", "job/battlefield-migrate"' not in self.log.read_text():
+                self.assertLess(time.monotonic(),deadline)
+                time.sleep(0.05)
+            os.killpg(delivery.pid,signal.SIGTERM)
+            self.assertEqual(delivery.wait(timeout=20),130)
+        self.assertEqual(self.migration_calls(),['wait','delete'])
 
     def test_backup_is_encrypted_and_keeps_only_the_newest_three_dumps(self):
         backups=self.directory/'backups'

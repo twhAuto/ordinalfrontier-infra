@@ -99,6 +99,14 @@ class NetworkPolicyTest(unittest.TestCase):
             for call in calls:
                 self.assert_allowed(sender, *call)
 
+    def test_the_migration_tries_again_in_the_same_pod(self):
+        # It connects once, before K3s lets a new pod through the policies.
+        job = cluster.migration()['spec']
+        self.assertEqual(job['template']['spec']['restartPolicy'], 'OnFailure')
+        # Restarts follow at once and then after 10, 20, 40 seconds and so on. Kubernetes deletes the
+        # pod and its logs at the limit, and a delivery reads them after ROLLOUT_TIMEOUT, 300 seconds.
+        self.assertGreater(10 * (2 ** (job['backoffLimit'] - 1) - 1), 300)
+
     def test_prometheus_reaches_every_scraped_pod(self):
         prometheus, = self.matching(cluster.launch.PROMETHEUS['podSelector'])
         scraped = [pod for pod in self.pods if pod['scraped']]

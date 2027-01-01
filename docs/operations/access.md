@@ -83,6 +83,11 @@ the sender sees a refused connection or a timeout, and a scrape target goes unhe
   for every pod, and so does the AI worker's bridge, which is a port forward.
 - **Ports, not paths.** Prometheus can open the API's whole port, so the application's sign-in
   still protects `/v1` there.
+- **A new pod waits a moment.** K3s lets it through the policies a second or two after it
+  starts. A program that connects at its start has to try again in the same pod, because a
+  replacement pod waits again. The migration connects once, so its
+  [production overlay](../../environments/production/migration/kustomization.yaml) restarts it in
+  place.
 - **Outgoing connections are not limited.** The services call Cloudflare, model providers and a
   cache at addresses that change, and a NetworkPolicy cannot name a host. What a pod may reach
   inside the namespace already follows from the rules above.

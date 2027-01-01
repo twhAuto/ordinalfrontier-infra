@@ -416,6 +416,13 @@ delivery again. After a verified backup, the deploy keeps the newest three encry
 `pre-migration-*.dump`, because each holds a full copy of the database, member
 emails included.
 
+A migration that fails is tried again until the same five-minute budget ends. Then, or when
+somebody stops the delivery, the deploy removes the Job, so that it cannot start again later.
+PostgreSQL undoes its open transaction. If the migration was waiting for a lock, its session
+may stay until it gets that lock, but commits nothing. If the log says that the Job could not be
+removed, it can still change the database:
+[remove it](incident-runbooks.md#end-a-blocking-session) before anything else.
+
 The CI role installs `age`. Generate the key pair on the operator workstation and
 keep the private key there, with the other
 [operator recovery inputs](server-rebuild-contract.md#state-and-credential-locations);
