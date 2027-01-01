@@ -77,11 +77,9 @@ Tunnel activation is a separate, explicit operation:
 ```bash
 ./delivery/scripts/deploy-tunnel.sh
 ```
-It validates production settings, generates resources temporarily, updates the
-tunnel Secret, and rolls the connector only when its config, credentials, or image
-changes. NetworkPolicies reconcile independently during production CD, and normal
-application deployments do not activate public access. See [production access](access.md) for network and
-Access requirements.
+Normal application deployments never activate public access. See
+[production access](access.md#production-profile-and-tunnel-activation) for what the command
+changes, for updates to a running tunnel, and for network and Access requirements.
 
 ### Other managed credentials and validation
 

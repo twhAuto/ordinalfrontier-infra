@@ -26,10 +26,13 @@ with open(os.environ['TEST_CALLS'], 'a') as log:
     log.write(step + ' ' + args[-1] + '\\n')
 if step == os.environ.get('TEST_FAIL'):
     sys.exit(1)
+if step == 'verify' and os.environ.get('TEST_KEY', '') not in pathlib.Path(next(part for part in args if part.endswith(':/cosign.pub:ro')).split(':')[0]).read_text():
+    sys.exit(1)
 if step == 'pull':
     workspace = next(part for part in args if part.endswith(':/workspace')).rpartition(':')[0]
     pathlib.Path(workspace, 'release.json').write_text(os.environ['TEST_CONTENT'])
 '''
+KEYS = {name: f'-----BEGIN PUBLIC KEY-----\n{name}\n-----END PUBLIC KEY-----\n' for name in ('next', 'present')}
 LEDGER = '#!/bin/sh\necho "ledger $*" >>"$TEST_CALLS"\n[ "$TEST_LEDGER" = unavailable ] && exit 1\nprintf "%s" "$TEST_LEDGER"\n'
 GH = '#!/usr/bin/env python3\nimport json, os, sys\nopen(os.environ["TEST_CALLS"], "a").write(json.dumps(sys.argv[1:]) + "\\n")\n'
 
@@ -49,7 +52,7 @@ class ReleasePinTests(unittest.TestCase):
                            (self.project / 'delivery/scripts/production-recovery.sh', LEDGER)):
             path.write_text(text)
             path.chmod(0o755)
-        (self.tmp / 'cosign.pub').write_text('fixture key')
+        (self.tmp / 'cosign.pub').write_text(KEYS['present'])
         self.log = self.tmp / 'calls'
         self.application, self.application_remote = self.tmp / 'application of the game', self.tmp / 'application.git'
         self.env = {name: value for name, value in os.environ.items() if not name.startswith(('TEST_', 'GIT_', 'BATTLEFIELD_'))} | {
@@ -111,6 +114,19 @@ class ReleasePinTests(unittest.TestCase):
     def test_the_signature_is_checked_before_anything_is_read(self):
         self.refused('check failed', ['verify'], TEST_FAIL='verify')
         self.refused('check failed', ['verify', 'pull'], TEST_FAIL='pull')
+
+    def test_each_key_in_the_file_is_trusted(self):
+        # The file holds two keys while the signing key is replaced.
+        (self.tmp / 'cosign.pub').write_text(KEYS['next'] + KEYS['present'])
+        for fits, tries in (('next', 1), ('present', 2)):
+            with self.subTest(key=fits):
+                result, calls = self.check(TEST_KEY=fits)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual([call.split()[0] for call in calls], ['verify'] * tries + ['pull', 'ledger'])
+        (self.tmp / 'settings').unlink()
+        self.refused('check failed', ['verify', 'verify'], TEST_KEY='unknown')
+        (self.tmp / 'cosign.pub').write_text('no key')
+        self.refused('holds no public key', [])
 
     def test_only_one_complete_pin_line_is_accepted(self):
         good = f'{RELEASES}:{self.first}@{DIGEST}'
@@ -296,7 +312,8 @@ class DeliveryPipelineTests(unittest.TestCase):
     def test_nothing_is_deployed_before_the_release_is_checked(self):
         order = self.positions('checkout-application.sh main', 'check-release.py artifacts/pin/release artifacts/release.env',
                                'git -C "$BATTLEFIELD_APPLICATION_DIR" checkout --quiet --detach "$RELEASE_REVISION"',
-                               'capture-rollback-images.sh', './delivery/scripts/deploy.sh "$RELEASE_REVISION"', './delivery/scripts/smoke-test.sh',
+                               './delivery/scripts/deploy-tunnel.sh --if-running', 'capture-rollback-images.sh',
+                               './delivery/scripts/deploy.sh "$RELEASE_REVISION"', './delivery/scripts/smoke-test.sh',
                                'rollback-on-failed-verification.sh', "stage('Runtime assurance')", 'production-recovery.sh record "$RELEASE_REVISION"',
                                'cli-worker.py verify', 'observability.py verify')
         self.assertEqual(order, sorted(order))

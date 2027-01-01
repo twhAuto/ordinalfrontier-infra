@@ -50,6 +50,8 @@ class DeliveryTests(unittest.TestCase):
         self.kubeconfig.touch()
         self.ca = self.directory / 'ca.pem'
         self.ca.write_bytes(Path(self.ca_bundle).read_bytes())
+        self.public_key = self.directory / 'cosign.pub'
+        self.public_key.write_text('-----BEGIN PUBLIC KEY-----\nfixture\n-----END PUBLIC KEY-----\n')
         self.profile.write_text('BF_ENV=production\nBF_DRIVER=k3s\nBF_CONTEXT=fixture\nBF_CLUSTER=node\nBF_UID=uid\n'
                                 'BF_URL=https://play.example.com\nBF_KUBECONFIG=kubeconfig\nBF_KUBELET_CA_FILE=ca.pem\n'
                                 'BF_BACKUP_RECIPIENT=' + RECIPIENT + '\n')
@@ -129,6 +131,16 @@ elif 'wait' in args and 'job/battlefield-migrate' in args:
     import time
     time.sleep(float(os.environ.get('MIGRATION_RUNS','0')))
     sys.exit(int(os.environ.get('MIGRATION_EXIT','0')))
+elif 'get deployment battlefield-tunnel' in text:
+    if os.environ.get('TUNNEL_UNREADABLE'): sys.exit(1)
+    print(os.environ.get('TUNNEL_REPLICAS',''),end='')
+elif 'patch deployment battlefield-tunnel' in text:
+    # Like the API server: the patch applies only if its test of the live replicas holds.
+    patch=Path(args[args.index('--patch-file')+1]).read_text()
+    test,change=json.loads(patch)
+    assert args[args.index('patch')+3]=='--type=json' and test['op']=='test' and test['path']=='/spec/replicas', args
+    if str(test['value'])!=os.environ.get('TUNNEL_REPLICAS_LATER',os.environ['TUNNEL_REPLICAS']): sys.exit(1)
+    Path(os.environ['FIXTURE'],'tunnel-change.json').write_text(json.dumps(change))
 elif 'create secret' in text: print('{}')
 elif 'config view' in text: print('synthetic-kubeconfig')
 elif 'get pvc' in text: print('{"items":[]}')
@@ -153,7 +165,7 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
         self.env.update(PATH=str(self.bins)+':'+os.environ['PATH'], FIXTURE=str(self.directory), CALLS=str(self.log),
             BATTLEFIELD_APPLICATION_DIR=str(self.application), BATTLEFIELD_ENV_FILE=str(self.profile), DEPLOY_ENV='production', BACKEND_IMAGE_REF=BACKEND,
             FRONTEND_IMAGE_REF=FRONTEND, GHCR_USER='fixture', GHCR_TOKEN='synthetic', DOCKER_CONFIG=str(self.directory),
-            COSIGN_PUBLIC_KEY_FILE=str(self.ca), VERIFY_ARTIFACT_DIR=str(self.directory/'verification'),
+            COSIGN_PUBLIC_KEY_FILE=str(self.public_key), VERIFY_ARTIFACT_DIR=str(self.directory/'verification'),
             BATTLEFIELD_BACKUP_DIR=str(self.directory/'backups'), LANGFUSE_ENABLED='0', ROLLOUT_TIMEOUT='10s')
 
     def separate_application(self):
@@ -209,6 +221,34 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
         self.assertIn(FRONTEND,(self.directory/'application.yaml').read_text())
         self.assertTrue(any('pg_dump' in ' '.join(c) for c in self.calls))
         self.assertTrue(any('pg_restore' in ' '.join(c) for c in self.calls))
+
+    def test_a_delivery_updates_only_a_running_tunnel(self):
+        tunnel='12345678-1234-1234-1234-123456789012'
+        credentials=self.directory/'tunnel-credentials.json'
+        credentials.write_text(json.dumps({'TunnelID':tunnel,'TunnelSecret':'synthetic','AccountTag':'account'}))
+        credentials.chmod(0o600)
+        with self.profile.open('a') as stream:
+            stream.write(f'BF_TUNNEL_ID={tunnel}\nBF_TUNNEL_IMAGE=cloudflare/cloudflared@sha256:{"b"*64}\nBF_TUNNEL_CREDENTIALS_FILE={credentials.name}\n')
+        def changes():
+            return [Path(c[c.index('-f')+1]).name if 'apply' in c else 'patch' for c in self.calls if 'apply' in c or 'patch' in c]
+        activation=['network-policies.json','-','tunnel.json']
+        update=['-','tunnel-config.json','patch']
+        for replicas,options,expected in (('2',['--if-running'],update),('1',['--if-running'],update),('0',['--if-running'],[]),
+                                          ('',['--if-running'],[]),('0',[],activation),('2',[],activation)):
+            with self.subTest(replicas=replicas,options=options):
+                self.run_script('deploy-tunnel.sh',*options,TUNNEL_REPLICAS=replicas)
+                self.assertEqual(changes(),expected)
+        change=json.loads((self.directory/'tunnel-change.json').read_text())
+        self.assertEqual((change['op'],change['path']),('replace','/spec/template'))
+        self.assertEqual(change['value']['spec']['containers'][0]['image'],'cloudflare/cloudflared@sha256:'+'b'*64)
+        # An operator stops the tunnel between the check and the update.
+        stopped=self.run_script('deploy-tunnel.sh','--if-running',ok=False,TUNNEL_REPLICAS='2',TUNNEL_REPLICAS_LATER='0')
+        self.assertIn('The connectors were not updated',stopped.stderr)
+        self.assertEqual(changes(),update)
+        for options,settings in ((['--if-running'],{'TUNNEL_UNREADABLE':'1'}),(['--other'],{})):
+            with self.subTest(options=options,settings=settings):
+                self.run_script('deploy-tunnel.sh',*options,ok=False,**settings)
+                self.assertEqual(changes(),[])
 
     def test_production_delivery_never_touches_monitoring(self):
         monitoring=('observability','logging','kibana','elasticsearch','grafana','prometheus','tempo','collector','fluent')

@@ -248,7 +248,7 @@ authoritative input schema. Every job can bind the global ones:
 | `battlefield-ghcr` | username/password | GitHub Packages login with only `read:packages` and `write:packages` |
 | `battlefield-cosign-key` | secret file | Encrypted Cosign private key |
 | `battlefield-cosign-password` | secret text | Password for the encrypted signing key |
-| `battlefield-cosign-public-key` | secret file | Reviewed public verification key |
+| `battlefield-cosign-public-key` | secret file | Reviewed public verification keys: one, or two during a [key rotation](supply-chain-runbook.md#signing-key-rotation) |
 
 The production credentials are in the `battlefield-platform` folder. Only its jobs can
 bind them, so a pull-request build cannot, even with an edited Jenkinsfile. The folder
@@ -369,18 +369,20 @@ but deploys nothing. Merging a changed
    at its revision. The [game's files](../../README.md#the-games-files) come from that
    revision; every script and other manifest comes from `main` of this repository. The
    build's description names both revisions.
-2. Production rollout of every component except monitoring with the dedicated
+2. An update of the [public tunnel](access.md#production-profile-and-tunnel-activation), if it
+   is running. If this fails, the application stays untouched.
+3. Production rollout of every component except monitoring with the dedicated
    kubeconfig, recorded previous backend and frontend digests, migration gating, and
    Kyverno admission verification.
-3. Application smoke verification, then parallel k6 smoke load and a ZAP baseline
+4. Application smoke verification, then parallel k6 smoke load and a ZAP baseline
    check.
-4. An atomic update of the private, cluster-bound recovery image record, after all
+5. An atomic update of the private, cluster-bound recovery image record, after all
    rollout and runtime checks pass.
-5. A read-only CLI worker check (`cli-worker.py verify`). A down or out-of-sync
+6. A read-only CLI worker check (`cli-worker.py verify`). A down or out-of-sync
    worker marks the build unstable, never failed, and never triggers rollback;
    repair it with [`battlefield-platform/cli`](cli-worker.md). A worker older than
    the release, or Codex other than the pinned release, is only a notice.
-6. A read-only [monitoring check](observability.md#change-production-monitoring). Broken
+7. A read-only [monitoring check](observability.md#change-production-monitoring). Broken
    monitoring also only marks the build unstable; repair it with
    `battlefield-platform/observability`.
 

@@ -1,5 +1,8 @@
 # Admission-policy template rendered by apply-kyverno-policy.sh with image repositories
-# and a public key; requires signatures and build attestations.
+# and the public keys; requires signatures and build attestations. The key file holds two keys while the
+# signing key is replaced, and every `- keys:` entry is repeated for each of them: for attestations, Kyverno
+# reads only the first key of an entry. `count: 1` makes one matching entry enough. Every list below is
+# checked on its own, so the signature and the attestations may come from different keys.
 
 apiVersion: kyverno.io/v1
 kind: ClusterPolicy
@@ -32,26 +35,30 @@ spec:
             secrets:
               - battlefield-ghcr
           attestors:
-            - entries:
+            - count: 1
+              entries:
                 - keys:
                     publicKeys: |-
                       __COSIGN_PUBLIC_KEY__
           attestations:
             - type: https://cyclonedx.org/bom
               attestors:
-                - entries:
+                - count: 1
+                  entries:
                     - keys:
                         publicKeys: |-
                           __COSIGN_PUBLIC_KEY__
             - type: https://slsa.dev/provenance/v0.2
               attestors:
-                - entries:
+                - count: 1
+                  entries:
                     - keys:
                         publicKeys: |-
                           __COSIGN_PUBLIC_KEY__
             - type: https://autonomous-battlefield.dev/attestations/ai-manifest/v1
               attestors:
-                - entries:
+                - count: 1
+                  entries:
                     - keys:
                         publicKeys: |-
                           __COSIGN_PUBLIC_KEY__
