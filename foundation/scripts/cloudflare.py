@@ -121,7 +121,10 @@ def execute(args):
         print('Cloudflare identities, policies and connector credentials captured in encrypted versioned inputs. API access was read-only.')
         return
     platform.trusted_revision(args.revision or '')
+    if args.previous_vault and args.action == 'verify':
+        raise ValueError('verify checks the recorded inputs; --previous-vault belongs to plan and apply')
     config = read_vault(args.vault, password_args)
+    previous_config = read_vault(args.previous_vault, password_args) if args.previous_vault else None
     if not args.report:
         raise ValueError('plan/apply/verify require --report with a fresh private path')
     report = new_path(args.report)
@@ -138,7 +141,7 @@ def execute(args):
     with tempfile.TemporaryDirectory(prefix='battlefield-cloudflare-') as temporary:
         inputs = Path(temporary) / 'inputs.json'
         inputs.write_text(json.dumps({'cloudflare_action': args.action, 'cloudflare_token': token,
-            'cloudflare_config': config, 'cloudflare_state_root': str(state_root), 'cloudflare_revision': args.revision,
+            'cloudflare_config': config, 'cloudflare_previous': previous_config, 'cloudflare_state_root': str(state_root), 'cloudflare_revision': args.revision,
             'cloudflare_machine_id': machine, 'cloudflare_review_id': review, 'cloudflare_report': str(report)}))
         command = [str(server.tools_bin() / 'ansible-playbook'), '-i', 'localhost,',
                    str(ROOT / 'foundation/ansible/cloudflare.yml'), '-e', json.dumps({'cloudflare_inputs_file': str(inputs)})]
@@ -170,6 +173,8 @@ def main():
     parser.add_argument('--vault', type=server.safe_path, required=True)
     parser.add_argument('--vault-password-file', type=server.safe_path)
     parser.add_argument('--source-vault', type=server.safe_path)
+    parser.add_argument('--previous-vault', type=server.safe_path,
+                        help='plan/apply: the recorded inputs that --vault replaces after an intentional policy change')
     parser.add_argument('--zone')
     parser.add_argument('--hostname')
     parser.add_argument('--name')
