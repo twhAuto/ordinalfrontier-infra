@@ -5,6 +5,7 @@ production monitoring trust. The [observability architecture](https://github.com
 owns signal paths, metric and log contracts, trace relationships and proposed SLOs. To follow
 one battle, or to run load tests and failure drills, use the game's
 [battle diagnostics](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/developer/battle-diagnostics.md).
+When an alert fires or something breaks, follow the [incident runbooks](incident-runbooks.md).
 
 ## Run the local stack
 
