@@ -166,6 +166,11 @@ summarizes the differences and the accepted access risk.
   which survives pod and guest-OS
   replacement. Neither is a backup against cluster or disk loss. The setup Job
   recreates checked-in saved objects but does not restore logs.
+- **Log retention:** Elasticsearch deletes each daily `battlefield-app-*` index 30 days
+  after it was created, and there is no copy. Kibana objects are in other indices and
+  stay. To change the period, change `min_age` in
+  [`setup-job.yaml`](../../services/observability/kibana/setup-job.yaml) and roll out
+  monitoring. A shorter period deletes the older indices within minutes of the rollout.
 - **Access:** on Kind, use `grafana.localhost` and `kibana.localhost` through the
   loopback gateway. In production, use `grafana.home.arpa` and `kibana.home.arpa`
   from the host network; the [local HTTPS workflow](local-https-platform.md) owns
@@ -203,8 +208,10 @@ Open the job and choose **Build with Parameters**:
 - **verify** (default) changes nothing. It checks targets, metrics, dashboards, logs and
   traces, and compares the cluster with the manifests.
 - **plan** changes nothing either. It prints what an apply would create or change, the
-  programs it would restart, whose stored metrics or traces that clears, and each
-  version. `observability-plan.diff` holds the exact differences.
+  programs it would restart, whose stored metrics or traces that clears, each version,
+  and the [log retention](#storage-and-access-by-environment) when the Kibana setup
+  runs. `observability-plan.diff` holds the exact differences of the manifests, without
+  the setup job.
 - **apply** makes a fresh plan, waits up to ten minutes for the registered approver,
   applies the plan and runs the check. It refuses the plan when the cluster or `main`
   changed during the review.
@@ -252,12 +259,14 @@ The deployment helper waits for Elasticsearch and the other observability
 workloads, then compares Kibana with the store it runs on and with its setup job.
 When a setup completes, the helper records the ID of the Elasticsearch store and a
 checksum of the setup job in the `autonomous-battlefield.dev/kibana-setup`
-annotation on the Kibana Deployment.
+annotation on the Kibana Deployment. The setup job creates the checked-in saved objects
+in Kibana, and in Elasticsearch the lifecycle policy and index template, both named
+`battlefield-app`, that hold the log retention.
 
 | The helper finds | It |
 | --- | --- |
-| A matching record and the checked-in saved objects | Leaves Kibana, its setup job and its saved objects alone |
-| A changed setup job or a deleted saved object | Runs the setup job |
+| A matching record and everything the setup job creates | Leaves Kibana, its setup job and its saved objects alone |
+| A changed setup job, or a deleted saved object, policy or template | Runs the setup job |
 | Another store, or no record (first install, or a setup that failed) | Restarts Kibana, then runs the setup job |
 
 Kibana creates its indices only at startup. On a replaced store it can report itself

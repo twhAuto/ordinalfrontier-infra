@@ -132,6 +132,8 @@ elif 'logs' in args and 'app.kubernetes.io/component=api' in args:
     if os.environ.get('API_LOGS_UNAVAILABLE'): sys.exit(1)
     print(os.environ.get('API_LOGS',''))
 elif 'get job battlefield-kibana-setup' in text: print('Complete=True')
+elif '/_ilm/policy/' in text: print('{"battlefield-app":{"policy":{"phases":{"delete":{"min_age":"30d"}}}}}')
+elif '/_index_template/' in text: print('{"index_templates":[{"index_template":{"template":{"settings":{"index":{"lifecycle":{"name":"battlefield-app"}}}}}}]}')
 elif 'exec deployment/battlefield-elasticsearch' in text: print('{"cluster_uuid":"store-a"}')
 elif 'get deployment/battlefield-kibana' in text: print(os.environ.get('KIBANA_RECORD',''),end='')
 elif 'get services' in text: print(os.environ.get('GATEWAY_SERVICES','envoy-battlefield-local'))

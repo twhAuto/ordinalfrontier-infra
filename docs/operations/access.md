@@ -51,23 +51,51 @@ access; there is no password, cookie or unsigned-header fallback.
 
 ### Network policies
 
-The rendered NetworkPolicies let the tunnel reach the frontend and API, and the
-frontend reach the API. The API policy also admits same-namespace Prometheus pods
-labelled `app.kubernetes.io/name=prometheus`,
-`app.kubernetes.io/component=observability` and
-`app.kubernetes.io/part-of=autonomous-battlefield` on TCP 8080 for scraping.
-NetworkPolicy works at the port level, so application authentication still
-protects `/v1` on that listener; the frontend policy has no Prometheus allowance.
-If API scrape targets go unhealthy after a policy change, fix the policy:
-increasing the smoke timeout cannot fix blocked ingress.
+In production a pod in the `battlefield` namespace accepts a connection only if a policy allows
+it. Everything else is refused, also between pods of the namespace:
 
-Production deployments reconcile these policies before the application rollout.
-For a policy-only change, run `./delivery/scripts/reconcile-network-policies.sh`; it reads
-no tunnel credentials and does not restart the connector. Policy-only source
-changes select the `network-policy` component, so no images are rebuilt.
+| Receiving pods | Port | Allowed senders |
+| --- | --- | --- |
+| API | 8080 | Tunnel, frontend, Prometheus |
+| Frontend | 8080 | Tunnel |
+| Engine | 8081 | Prometheus |
+| AI gateway | 8084 | Agent, by a policy in the application's own manifests |
+| PostgreSQL | 5432 | API, engine, AI gateway, migration |
+| Tunnel | 2000 | Prometheus |
+| OpenTelemetry Collector | 4317, 4318 | API, engine, AI gateway, agent |
+| Tempo | 3200 | Grafana |
+| Tempo | 4317 | OpenTelemetry Collector |
+| Prometheus | 9090 | Grafana |
+| kube-state-metrics | 8080 | Prometheus |
+| Elasticsearch | 9200 | Kibana, Kibana setup job, and Fluent Bit in `battlefield-logging` |
+| Kibana | 5601 | Envoy gateway, Kibana setup job, and Elasticsearch, whose pod runs the check after a monitoring rollout |
+| Grafana | 3000 | Envoy gateway |
 
-**Do not assume Kind's default networking enforces these policies.** Use a CNI with
-verified NetworkPolicy enforcement.
+[`render-limited-launch.py`](../../delivery/scripts/render-limited-launch.py) holds this list. A
+new connection between pods needs an entry there, also when only monitoring uses it. Without one
+the sender sees a refused connection or a timeout, and a scrape target goes unhealthy.
+
+- **The list covers direct connections.** Every pod in the cluster can still open Kibana and
+  Grafana through the Envoy gateway, and Kibana has no sign-in. Through Kibana a pod can read the
+  logs, delete them and change how long they are kept, although it cannot connect to Elasticsearch
+  itself.
+- **Node traffic is not limited.** Health probes, `kubectl port-forward` and `kubectl exec` work
+  for every pod, and so does the AI worker's bridge, which is a port forward.
+- **Ports, not paths.** Prometheus can open the API's whole port, so the application's sign-in
+  still protects `/v1` there.
+- **Outgoing connections are not limited.** The services call Cloudflare, model providers and a
+  cache at addresses that change, and a NetworkPolicy cannot name a host. What a pod may reach
+  inside the namespace already follows from the rules above.
+
+Every production deployment applies the policies before it rolls out the application, the allowed
+connections first. For a policy-only change, run `./delivery/scripts/reconcile-network-policies.sh`;
+it reads no tunnel credentials and does not restart the connector. Policy-only source changes
+select the `network-policy` component, so no images are rebuilt.
+
+K3s enforces the policies, and so does the network of current Kind versions. Delivery applies
+them in the production environment only, whichever cluster that is. A development cluster does
+not get them, because Langfuse and the gateway need connections there that production does not
+have.
 
 ### Verify exposure
 
@@ -121,6 +149,15 @@ kubectl -n battlefield scale deployment/battlefield-tunnel --replicas=0
 After stopping all connectors, check that the public hostname is unavailable;
 Access and DNS must never fall back to a direct origin. When startup fails, inspect
 connector readiness and logs privately without printing credentials.
+
+The **Public tunnel requests** panel of the
+[Kubernetes Workloads dashboard](observability.md#storage-and-access-by-environment)
+shows the average rate of requests through the tunnel over five minutes, including
+requests that never reach the API. A few requests, such as the first after a connector
+starts, can be missing. The line *refused, failed or cancelled* stands for requests
+without an answer from the application: Access validation refused them, the application
+could not be reached, or the visitor left first. The connectors' readiness shows whether
+they are connected to Cloudflare.
 
 For a tunnel credential incident, stop the connectors, rotate or replace the tunnel
 credentials through Cloudflare's supported flow, update only the tunnel Secret

@@ -127,7 +127,7 @@ battlefield_env_verify_docker() { [[ "${WRONG_CLUSTER:-0}" == 0 ]]; }
             (fixture/'delivery/lib/deployment-environment.sh').write_text('battlefield_env_preflight() { export KUBERNETES_CONTEXT=test KUBERNETES_NAMESPACE=battlefield; }\n')
             bins = directory/'bin'; bins.mkdir()
             kubectl = bins/'kubectl'
-            kubectl.write_text('#!/usr/bin/env python3\nimport json,sys\nassert sys.argv[5:7]==["apply","-f"]\nitems=json.load(open(sys.argv[7]))["items"]\nassert len(items)==2 and all(i["kind"]=="NetworkPolicy" for i in items)\n')
+            kubectl.write_text('#!/usr/bin/env python3\nimport json,sys\nassert sys.argv[5:7]==["apply","-f"]\nitems=json.load(open(sys.argv[7]))["items"]\nassert all(i["kind"]=="NetworkPolicy" for i in items) and items[-1]["metadata"]["name"]=="battlefield-default-deny"\n')
             kubectl.chmod(0o755)
             subprocess.run(['bash', str(fixture/'delivery/scripts/reconcile-network-policies.sh')], check=True,
                 env={**os.environ, 'DEPLOY_ENV': 'production', 'PATH': str(bins)+':'+os.environ['PATH']})

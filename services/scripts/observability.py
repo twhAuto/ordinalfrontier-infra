@@ -37,6 +37,8 @@ WORKLOADS = ('Deployment', 'DaemonSet', 'StatefulSet')
 LOST_ON_RESTART = {'battlefield-prometheus': 'stored metrics', 'battlefield-tempo': 'stored traces'}
 IMAGE = re.compile(r'.+:([^:@/]+)@sha256:[0-9a-f]{64}')
 VERSION = re.compile(r'v?(\d+)\.(\d+)\.(\d+)')
+# How long the Kibana setup job tells Elasticsearch to keep a log index.
+RETENTION = re.compile(r'"min_age":"(\w+)"')
 # Kustomize names a generated ConfigMap after its content.
 GENERATED = re.compile(r'(.+)-[0-9a-z]{10}')
 # Kubernetes maintains these itself, so a difference in them is not a change.
@@ -97,6 +99,12 @@ class Monitoring:
             digest.update((self.directory / (name + '.yaml')).read_bytes() + b'\0')
         return digest.hexdigest()
 
+    def log_retention(self):
+        found = RETENTION.search((self.directory / 'kibana-setup.yaml').read_text())
+        if not found:
+            raise ValueError('The Kibana setup job does not say how long logs are kept')
+        return found[1]
+
     def states(self):
         """Every object as it runs and as an apply would leave it, by name."""
         live, wanted = {}, {}
@@ -132,6 +140,7 @@ class Monitoring:
             'changes': {name: 'change' if name in live else 'create' for name in changed},
             'restarts': restarts(live, wanted, kibana),
             'kibana': kibana,
+            'log_retention': self.log_retention(),
             'not_ready': sorted(name for name, item in live.items() if not ready(item)),
         }
         self.difference = self.compare(live, wanted, changed)
@@ -301,6 +310,8 @@ def summary(state):
     yield 'Restarts: ' + (', '.join(name + (f' (loses its {LOST_ON_RESTART[name]})' if name in LOST_ON_RESTART else '')
                                     for name in state['restarts']) or 'none')
     yield 'Kibana setup: ' + {'unchanged': 'unchanged', 'unknown': 'decided once Elasticsearch answers'}.get(state['kibana'], 'runs')
+    if state['kibana'] != 'unchanged':
+        yield f"Log retention: the setup makes Elasticsearch delete log indices older than {state['log_retention']}, and there is no copy"
 
 
 def write(path, text):
