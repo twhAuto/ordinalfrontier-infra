@@ -47,11 +47,19 @@ class LaunchTests(unittest.TestCase):
 
     def test_prometheus_keeps_exactly_the_tunnel_series_on_the_dashboard(self):
         observability = ROOT/'services/observability'
-        kept = re.search(r'regex: "tunnel;cloudflared_tunnel_\(([a-z_|]+)\)"',
-            (observability/'prometheus/prometheus.yml').read_text()).group(1).split('|')
-        shown = re.findall(r'cloudflared_tunnel_([a-z_]+)',
-            (observability/'grafana/kubernetes-workloads.json').read_text())
-        self.assertEqual(sorted(kept), sorted(set(shown)))
+        # Mark every tunnel series, unmark the kept ones, then drop what is still marked.
+        rules = re.search(r'    metric_relabel_configs:\n'
+            r'(?: +#.*\n)*'
+            r' +- source_labels:\n +- component\n +regex: tunnel\n +target_label: __tmp_drop\n +replacement: "yes"\n'
+            r' +- source_labels:\n +- component\n +- __name__\n +regex: "tunnel;cloudflared_tunnel_\(([a-z_|]+)\)"\n'
+            r' +target_label: __tmp_drop\n +replacement: ""\n'
+            r' +- source_labels:\n +- __tmp_drop\n +regex: "yes"\n +action: drop\n\n',
+            (observability/'prometheus/prometheus.yml').read_text())
+        self.assertIsNotNone(rules)
+        dashboard = json.loads((observability/'grafana/kubernetes-workloads.json').read_text())
+        queries = ' '.join(t['expr'] for p in dashboard['panels'] for t in p['targets'])
+        self.assertEqual(sorted(rules.group(1).split('|')),
+            sorted(set(re.findall(r'cloudflared_tunnel_([a-z_]+)', queries))))
 
     def test_guest_hostname_has_its_own_access_validated_routes(self):
         with tempfile.TemporaryDirectory() as out:
