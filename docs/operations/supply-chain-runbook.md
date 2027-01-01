@@ -90,12 +90,32 @@ admission trust, inventory every subject it signed, and restore only digests
 independently verified and re-signed by the incident key. Never delete evidence
 during the investigation.
 
-## Admission verification
+## Refused images
 
-The Kyverno image-verification webhook allows 30 seconds per request to fetch
-registry signatures and attestations (`webhookConfiguration.timeoutSeconds`).
-Verification stays enforced with `failurePolicy: Fail`; the timeout never waives
-missing or invalid evidence.
+An image is checked twice. `verify-registry-images.sh` checks it before a delivery changes
+anything, and the Kyverno policy checks it again when the cluster creates a Pod:
+
+| Image | Delivery check | Admission policy |
+| --- | --- | --- |
+| Unsigned, or signed with another key | Refused | Refused |
+| An attestation is missing, changed, or belongs to another image | Refused | Refused |
+| Named by a tag | Refused | Checked like a digest, and the Pod gets the digest that the tag had at that moment |
+| Signed for another commit than the release names | Refused | Not compared: the policy does not know the expected commit |
+
+The webhook allows 30 seconds per request to fetch registry signatures and attestations
+(`webhookConfiguration.timeoutSeconds`). Verification stays enforced with
+`failurePolicy: Fail`; the timeout never waives missing or invalid evidence.
+
+Two tests prove the refusals, each with its reason, on images signed with throw-away keys:
+
+- `scripts/test/test-image-rejection.py` runs the delivery check. It is part of
+  `test-infra.sh`, so every pull request runs it, and Jenkins keeps its report with the build.
+- `scripts/test/rehearse-image-admission.py` runs the policy on its own disposable kind
+  cluster, with the Kyverno version for kind and the one for K3s. It takes several minutes and
+  no job runs it. Run it after a change to the policy, to either Kyverno version or to how
+  images are signed.
+
+Both write their report to `artifacts/image-rejection/`.
 
 ## Rollback and cluster recreation
 
