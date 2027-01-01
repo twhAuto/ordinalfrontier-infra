@@ -166,6 +166,11 @@ summarizes the differences and the accepted access risk.
   which survives pod and guest-OS
   replacement. Neither is a backup against cluster or disk loss. The setup Job
   recreates checked-in saved objects but does not restore logs.
+- **Log retention:** Elasticsearch deletes each daily `battlefield-app-*` index 30 days
+  after it was created, and there is no copy. Kibana objects are in other indices and
+  stay. To change the period, change `min_age` in
+  [`setup-job.yaml`](../../services/observability/kibana/setup-job.yaml) and roll out
+  monitoring. A shorter period deletes the older indices within minutes of the rollout.
 - **Access:** on Kind, use `grafana.localhost` and `kibana.localhost` through the
   loopback gateway. In production, use `grafana.home.arpa` and `kibana.home.arpa`
   from the host network; the [local HTTPS workflow](local-https-platform.md) owns
@@ -252,12 +257,14 @@ The deployment helper waits for Elasticsearch and the other observability
 workloads, then compares Kibana with the store it runs on and with its setup job.
 When a setup completes, the helper records the ID of the Elasticsearch store and a
 checksum of the setup job in the `autonomous-battlefield.dev/kibana-setup`
-annotation on the Kibana Deployment.
+annotation on the Kibana Deployment. The setup job creates the checked-in saved objects
+in Kibana, and in Elasticsearch the lifecycle policy and index template, both named
+`battlefield-app`, that hold the log retention.
 
 | The helper finds | It |
 | --- | --- |
-| A matching record and the checked-in saved objects | Leaves Kibana, its setup job and its saved objects alone |
-| A changed setup job or a deleted saved object | Runs the setup job |
+| A matching record and everything the setup job creates | Leaves Kibana, its setup job and its saved objects alone |
+| A changed setup job, or a deleted saved object, policy or template | Runs the setup job |
 | Another store, or no record (first install, or a setup that failed) | Restarts Kibana, then runs the setup job |
 
 Kibana creates its indices only at startup. On a replaced store it can report itself

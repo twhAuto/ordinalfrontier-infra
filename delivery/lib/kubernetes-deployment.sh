@@ -756,11 +756,14 @@ cluster_deploy_elasticsearch_store() {
   return 1
 }
 
-# Anyone who can reach Kibana can delete its saved objects.
+# Anyone who can reach Kibana can delete what its setup created, in Kibana and in Elasticsearch.
 cluster_deploy_kibana_objects_present() {
-  local object
-  for object in data_views/data_view/battlefield-logs saved_objects/search/battlefield-ai-decisions; do
-    cluster_deploy_logging_get "http://battlefield-kibana:5601/api/${object}" >/dev/null || return
+  local url
+  for url in http://battlefield-kibana:5601/api/data_views/data_view/battlefield-logs \
+    http://battlefield-kibana:5601/api/saved_objects/search/battlefield-ai-decisions \
+    http://localhost:9200/_ilm/policy/battlefield-app \
+    http://localhost:9200/_index_template/battlefield-app; do
+    cluster_deploy_logging_get "${url}" >/dev/null || return
   done
 }
 
@@ -812,7 +815,7 @@ cluster_deploy_kibana() {
     return 0
   fi
 
-  echo "Creating Kibana saved objects..."
+  echo "Setting log retention and creating Kibana saved objects..."
   # Without a record, a setup that fails here is repeated in full by the next rollout.
   cluster_deploy_kube annotate deployment/battlefield-kibana --namespace "${namespace}" \
     "${kibana_setup_record}-" || return

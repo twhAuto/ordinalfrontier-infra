@@ -285,7 +285,7 @@ cluster_deploy_kube() {
     'annotate deployment/battlefield-kibana'*'/kibana-setup-') : >"${kibana_record}" ;;
     'annotate deployment/battlefield-kibana'*) printf '%s' "${call##*/kibana-setup=}" >"${kibana_record}" ;;
     'exec deployment/battlefield-elasticsearch'*filter_path=cluster_uuid) printf '{"cluster_uuid":"%s"}' "${live_store:-store-a}" ;;
-    'exec deployment/battlefield-elasticsearch'*battlefield-kibana:5601*) [[ -z "${missing_object:-}" || "${call}" != *"${missing_object}" ]] ;;
+    'exec deployment/battlefield-elasticsearch'*) [[ -z "${missing_object:-}" || "${call}" != *"${missing_object}" ]] ;;
     "rollout status ${failed_resource:-none}"*) return 1 ;;
   esac
 }
@@ -349,12 +349,16 @@ if grep -Fq 'annotate ' "${test_dir}/kube-calls"; then
   exit 1
 fi
 # Every object the rollout looks for must be one the setup job creates.
-objects="$(sed -n 's#.*battlefield-kibana:5601/api/.*/##p' "${test_dir}/kube-calls" | sort -u)"
-[[ "$(wc -l <<<"${objects}")" == 2 ]]
+objects="$(sed -n -e 's#.*battlefield-kibana:5601/api/.*/##p' -e 's#.*localhost:9200/\(_.*\)#\1#p' "${test_dir}/kube-calls" | sort -u)"
+[[ "$(wc -l <<<"${objects}")" == 4 ]]
 while read -r object; do
   grep -Fq "${object}" "${setup_file}"
   missing_object="${object}" expect_kibana "deleted ${object}" 0 1
 done <<<"${objects}"
+# The retention covers the indices that the collector writes.
+log_prefix="$(awk '$1 == "Logstash_Prefix" {print $2}' "${project_dir}/services/logging-collector/fluent-bit.conf")"
+grep -Fq "\"index_patterns\":[\"${log_prefix}-*\"]" "${setup_file}"
+grep -Fq "'${log_prefix}-*/_settings?" "${setup_file}"
 echo '# changed' >>"${setup_file}"
 expect_kibana 'changed setup definition' 0 1
 live_store=store-b
