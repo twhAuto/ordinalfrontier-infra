@@ -213,7 +213,7 @@ The selected components have these deployment effects:
 | `application` | Apply API, engine, agent, internal AI gateway, frontend, Services, network policy, autoscaling, and disruption-budget resources; wait for application rollouts. |
 | `observability` | Apply Prometheus, kube-state-metrics, Grafana, Fluent Bit, Elasticsearch, Kibana, dashboards, data views, recording rules, and alerts; wait for readiness. |
 | `gateway` | Apply Envoy Gateway routes and wait for the local Gateway to become programmed. |
-| `network-policy` | Reconcile production API/frontend ingress policies without image builds or a tunnel restart. |
+| `network-policy` | Reconcile the production [network policies](access.md#network-policies) without image builds or a tunnel restart. |
 | `all` | Execute every action above, except `observability` in production. |
 | `none` | Exit without changing Kubernetes. |
 

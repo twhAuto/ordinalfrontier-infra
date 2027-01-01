@@ -10,6 +10,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -24,6 +25,7 @@ spec.loader.exec_module(observability)
 lock = observability.platform.lock
 REVISION, NEWER = 'a' * 40, 'b' * 40
 KIBANA = 'Deployment battlefield/battlefield-kibana'
+KIBANA_SETUP = ROOT / 'services/observability/kibana/setup-job.yaml'
 
 
 def workload(name, version, config=None, kind='Deployment', namespace='battlefield'):
@@ -63,7 +65,7 @@ class Cluster(observability.Monitoring):
         if arguments[0] == 'render':
             for part, items in self.files.items():
                 (self.directory / (part + '.yaml')).write_text(json.dumps(items))
-            (self.directory / 'kibana-setup.yaml').write_text('{}')
+            (self.directory / 'kibana-setup.yaml').write_text(KIBANA_SETUP.read_text())
         elif arguments[0] == 'kibana-needs':
             return 0, self.kibana.encode() + b'\n'
         elif arguments[0] == 'rollout':
@@ -169,7 +171,7 @@ class OperationTests(unittest.TestCase):
         self.install()
         _, output, report = self.run_action('plan')
         self.assertEqual((report['changes'], report['restarts'], report['kibana']), ({}, [], 'unchanged'))
-        self.assertIn('Changes: none\nRestarts: none\nKibana setup: unchanged', output)
+        self.assertIn('Changes: none\nRestarts: none\nKibana setup: unchanged\nMonitoring plan completed', output)
         self.assertEqual((self.directory / 'plan.diff').read_text().strip(), '')
 
     def test_a_plan_shows_what_changes_inside_a_config_and_which_programs_lose_data(self):
@@ -195,7 +197,8 @@ class OperationTests(unittest.TestCase):
                 self.cluster.kibana = needs
                 _, output, report = self.run_action('plan')
                 self.assertEqual(report['restarts'], restarts)
-                self.assertIn(line, output)
+                # An approver must see that old logs go, although no manifest changes.
+                self.assertIn(line + '\nLog retention: the setup makes Elasticsearch delete log indices older than 30d, and there is no copy', output)
 
     def test_apply_refuses_anything_but_the_fresh_reviewed_plan(self):
         self.install()
@@ -335,6 +338,19 @@ class PipelineTests(unittest.TestCase):
             'input message:', "submitter: 'whtan'", 'current.GIT_COMMIT != env.PLATFORM_REVISION', "operation('apply')")]
         self.assertEqual(order, sorted(order))
         self.assertEqual(pipeline.count('credentialsId:'), 1, 'monitoring needs no application secret or registry login')
+
+
+class LogRetentionTests(unittest.TestCase):
+    def test_every_index_of_the_collector_is_deleted_after_some_days(self):
+        setup = KIBANA_SETUP.read_text()
+        prefix = re.search(r'Logstash_Prefix +(\S+)', (ROOT / 'services/logging-collector/fluent-bit.conf').read_text())[1]
+        requests = {path: json.loads(body) for path, body in re.findall(r"^ +put '?([^ ']+)'? '(.+)'$", setup, re.MULTILINE)}
+        phases = requests[f'_ilm/policy/{prefix}']['policy']['phases']
+        self.assertEqual((list(phases), phases['delete']['actions']), (['delete'], {'delete': {}}))
+        self.assertRegex(phases['delete']['min_age'], r'^[1-9]\d*d$')
+        attached = {'index.lifecycle.name': prefix}
+        self.assertEqual(requests[f'_index_template/{prefix}'], {'index_patterns': [prefix + '-*'], 'template': {'settings': attached}})
+        self.assertEqual(requests[f'{prefix}-*/_settings?allow_no_indices=true'], attached)
 
 
 if __name__ == '__main__':
