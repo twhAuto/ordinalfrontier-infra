@@ -312,7 +312,8 @@ class DeliveryPipelineTests(unittest.TestCase):
     def test_nothing_is_deployed_before_the_release_is_checked(self):
         order = self.positions('checkout-application.sh main', 'check-release.py artifacts/pin/release artifacts/release.env',
                                'git -C "$BATTLEFIELD_APPLICATION_DIR" checkout --quiet --detach "$RELEASE_REVISION"',
-                               'capture-rollback-images.sh', './delivery/scripts/deploy.sh "$RELEASE_REVISION"', './delivery/scripts/smoke-test.sh',
+                               './delivery/scripts/deploy-tunnel.sh --if-running', 'capture-rollback-images.sh',
+                               './delivery/scripts/deploy.sh "$RELEASE_REVISION"', './delivery/scripts/smoke-test.sh',
                                'rollback-on-failed-verification.sh', "stage('Runtime assurance')", 'production-recovery.sh record "$RELEASE_REVISION"',
                                'cli-worker.py verify', 'observability.py verify')
         self.assertEqual(order, sorted(order))

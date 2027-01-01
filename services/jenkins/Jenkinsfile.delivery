@@ -108,6 +108,14 @@ pipeline {
                     }
                 }
 
+                stage('Update tunnel') {
+                    steps {
+                        // Before the rollout, so that a failure leaves the application alone and the smoke
+                        // test, which uses the public address, covers the updated tunnel.
+                        sh './delivery/scripts/deploy-tunnel.sh --if-running'
+                    }
+                }
+
                 stage('Deploy production') {
                     steps {
                         script {
