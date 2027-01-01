@@ -194,7 +194,7 @@ too long, which shows as `SQLSTATE 57014` in the logs and as `battle_requeued_af
    | Finding | Do |
    | --- | --- |
    | One session blocks others, and it is an operator's | Ask who runs it, or [end it](#end-a-blocking-session) |
-   | One session blocks others, and it is a migration's | First remove the migration Job, which would connect again: stop the delivery build, or run `kubectl delete job --namespace battlefield battlefield-migrate` if no delivery runs. Then [end the session](#end-a-blocking-session) if it is still there |
+   | One session blocks others, and it is a migration's | [Remove the migration](#end-a-blocking-session) before its session |
    | A load test runs | Stop its Jenkins build |
    | The processor is at its limit without a load test | Fewer battles help, more API pods do not. Raise the limit in the manifest and deliver |
    | `FATAL: sorry, too many clients` | Compare the sessions per login with the pool sizes of the game's [settings](https://github.com/twhAuto/autonomous_battlefield/blob/main/backend/config.yaml), times the pods |
@@ -216,6 +216,18 @@ not `pid`, which is a session that waits:
 ```sql
 SELECT pg_terminate_backend(<blocker>);
 ```
+
+A migration connects again as long as its Job exists. Stop the delivery build if one runs, and
+wait for its end. Then remove the Job and make sure that its pods are gone, because a delivery
+that cannot reach the cluster leaves them behind:
+
+```bash
+kubectl delete job --namespace battlefield battlefield-migrate --ignore-not-found
+kubectl wait --for=delete pod --namespace battlefield --timeout=2m \
+  --selector app.kubernetes.io/component=migration
+```
+
+Only if both succeed, run the blocking query again and end the session if it is still there.
 
 ## Model work waits
 
