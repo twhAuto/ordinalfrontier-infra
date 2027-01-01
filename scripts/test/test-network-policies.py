@@ -10,6 +10,10 @@ import unittest
 import cluster_workloads as cluster
 
 
+# Only the node probes this port, and policies do not apply to the node.
+PROBED_ONLY = {('battlefield-otel-collector', 13133)}
+
+
 class NetworkPolicyTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -48,16 +52,18 @@ class NetworkPolicyTest(unittest.TestCase):
                         self.assertTrue(self.matching(peer['podSelector'], namespace), f'{name}: {peer}')
 
     def test_every_service_has_a_sender(self):
+        gateway = {'namespace': 'envoy-gateway-system', 'labels': cluster.launch.GATEWAY['podSelector']['matchLabels']}
         for service in cluster.resources('Service', self.documents):
+            name = service['metadata']['name']
             receivers = self.matching({'matchLabels': service['spec']['selector']})
-            self.assertTrue(receivers, service['metadata']['name'])
+            self.assertTrue(receivers, name)
             for entry in service['spec']['ports']:
                 target = entry.get('targetPort', entry['port'])
                 port = receivers[0]['ports'].get(target, target)
-                self.assertTrue(any(cluster.admits(policy, {'namespace': 'envoy-gateway-system', 'labels': cluster.launch.GATEWAY[
-                    'podSelector']['matchLabels']}, receivers[0], port) or any(
-                    cluster.admits(policy, sender, receivers[0], port) for sender in self.pods) for policy in self.policies),
-                    f"{service['metadata']['name']}:{port} has no allowed sender")
+                if (name, port) not in PROBED_ONLY:
+                    self.assertTrue(any(cluster.admits(policy, sender, receivers[0], port)
+                                        for policy in self.policies for sender in [*self.pods, gateway]),
+                                    f'{name}:{port} has no allowed sender')
 
     def test_prometheus_reaches_every_scraped_pod(self):
         prometheus, = self.matching(cluster.launch.PROMETHEUS['podSelector'])

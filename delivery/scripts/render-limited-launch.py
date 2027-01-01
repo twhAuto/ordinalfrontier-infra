@@ -55,6 +55,7 @@ def render(args):
                 'args': ['tunnel', '--config', '/etc/cloudflared/config.yml', 'run'],
                 'securityContext': {'allowPrivilegeEscalation': False, 'readOnlyRootFilesystem': True, 'capabilities': {'drop': ['ALL']}},
                 'resources': {'requests': {'cpu': '100m', 'memory': '128Mi'}, 'limits': {'cpu': '500m', 'memory': '256Mi'}},
+                'ports': [{'name': 'metrics', 'containerPort': 2000}],
                 'readinessProbe': {'httpGet': {'path': '/ready', 'port': 2000}},
                 'volumeMounts': [{'name': 'config', 'mountPath': '/etc/cloudflared', 'readOnly': True}, {'name': 'credentials', 'mountPath': '/etc/tunnel', 'readOnly': True}]}],
             'volumes': [{'name': 'config', 'configMap': {'name': 'battlefield-tunnel'}},
