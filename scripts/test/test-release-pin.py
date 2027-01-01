@@ -198,7 +198,9 @@ class ReleasePinTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 body = json.loads(calls[0])[-1]
                 self.assertIn(expected, body)
-                self.assertEqual('`battlefield-platform/cli` with `apply`' in body, 'Both' not in expected)
+                self.assertIn('`battlefield-platform/cli` with `apply`', body)
+                # The same protocol needs the worker's update only for a changed model catalog.
+                self.assertEqual('If this release changes the model catalog' in body, 'Both' in expected)
                 # The pins do not show what the worker runs, so no message may claim to know.
                 self.assertRegex(body, 'unless the worker already runs|a CLI worker of the release pinned before|refuses a CLI worker of another protocol')
                 shutil.rmtree(remote)

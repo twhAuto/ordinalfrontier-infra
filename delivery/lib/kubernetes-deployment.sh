@@ -700,15 +700,18 @@ cluster_deploy_elasticsearch_store() {
   return 1
 }
 
-# Anyone who can reach Kibana can delete what its setup created, in Kibana and in Elasticsearch.
-cluster_deploy_kibana_objects_present() {
-  local url
-  for url in http://battlefield-kibana:5601/api/data_views/data_view/battlefield-logs \
-    http://battlefield-kibana:5601/api/saved_objects/search/battlefield-ai-decisions \
-    http://localhost:9200/_ilm/policy/battlefield-app \
-    http://localhost:9200/_index_template/battlefield-app; do
-    cluster_deploy_logging_get "${url}" >/dev/null || return
+# Whether Kibana and Elasticsearch still have what the setup created. Anyone who can reach Kibana
+# can delete it, or change how long logs are kept, so the retention is compared and not only found.
+cluster_deploy_kibana_setup_intact() {
+  local object age policy template
+  for object in data_views/data_view/battlefield-logs saved_objects/search/battlefield-ai-decisions; do
+    cluster_deploy_logging_get "http://battlefield-kibana:5601/api/${object}" >/dev/null || return
   done
+  age="$(sed -nE 's/.*"delete":\{"min_age":"([0-9]+d)".*/\1/p' "${runtime_dir}/services/observability/kibana/setup-job.yaml")"
+  policy="$(cluster_deploy_logging_get 'http://localhost:9200/_ilm/policy/battlefield-app?filter_path=*.policy.phases.*.min_age')" || return
+  template="$(cluster_deploy_logging_get 'http://localhost:9200/_index_template/battlefield-app?filter_path=**.lifecycle.name')" || return
+  [[ "${policy//[[:space:]]/}" == '{"battlefield-app":{"policy":{"phases":{"delete":{"min_age":"'"${age}"'"}}}}}' \
+    && "${template//[[:space:]]/}" == *'"lifecycle":{"name":"battlefield-app"}'* ]]
 }
 
 kibana_setup_record=autonomous-battlefield.dev/kibana-setup
@@ -730,7 +733,7 @@ cluster_deploy_kibana_needs() {
     -o "jsonpath={.metadata.annotations.${kibana_setup_record//./\\.}}")" || return
   if [[ "${recorded%% *}" != "${wanted%% *}" ]]; then
     echo restart
-  elif [[ "${recorded}" == "${wanted}" ]] && cluster_deploy_kibana_objects_present; then
+  elif [[ "${recorded}" == "${wanted}" ]] && cluster_deploy_kibana_setup_intact; then
     echo unchanged
   else
     echo setup

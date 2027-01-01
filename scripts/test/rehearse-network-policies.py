@@ -9,6 +9,7 @@ access for two images, and PyYAML. Changes no other cluster.
 import argparse
 import json
 from pathlib import Path
+import signal
 import subprocess
 import sys
 sys.dont_write_bytecode = True
@@ -70,7 +71,7 @@ class Cluster:
 
     def remove(self):
         if self.container:
-            run('docker', 'rm', '--force', '--volumes', self.container, check=False)
+            run('docker', 'rm', '--force', '--volumes', self.container)
 
     def connections(self, pods):
         """Every (sender, receiver, port) that answers, measured from inside each sender at once."""
@@ -133,6 +134,8 @@ if __name__ == '__main__':
     version = json.loads((cluster.ROOT / 'foundation/k3s/pins.json').read_text())['k3s']['version']
     if version.replace('+', '-') not in K3S:
         sys.exit(f'This rehearsal uses another K3s than production ({version}). Update K3S.')
+    # Without a handler, a termination would leave the privileged container behind.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     kubernetes = Cluster()
     try:
         kubernetes.start()

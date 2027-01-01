@@ -62,7 +62,7 @@ if [[ -z "${current_protocol}" || -z "${protocol}" ]]; then
 elif [[ "${current_protocol}" != "${protocol}" ]]; then
   worker="**The CLI worker must follow.** The task protocol is ${protocol} in this release and ${current_protocol} in the one pinned before, and the AI gateway refuses a worker of another protocol. Run ${update} right after the delivery. Until then, CLI models answer nothing, unless the worker already runs a release with protocol ${protocol}."
 else
-  worker="Both releases use task protocol ${protocol}, so a CLI worker of the release pinned before keeps working."
+  worker="Both releases use task protocol ${protocol}, so the AI gateway accepts a CLI worker of the release pinned before. If this release changes the model catalog, also run ${update} after the delivery. Until then, the changed models can be unavailable."
 fi
 
 index="$(mktemp -d)"
