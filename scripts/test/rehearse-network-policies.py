@@ -43,19 +43,18 @@ def stand_in(pod):
 
 
 class Cluster:
-    def __init__(self, name):
-        self.name = name
+    container = None
 
     def kubectl(self, *arguments, **options):
-        return run('docker', 'exec', '-i', self.name, 'kubectl', *arguments, **options)
+        return run('docker', 'exec', '-i', self.container, 'kubectl', *arguments, **options)
 
     def start(self):
-        run('docker', 'run', '--detach', '--privileged', '--name', self.name, K3S, 'server',
-            '--disable=traefik,servicelb,metrics-server,local-storage')
+        self.container = run('docker', 'run', '--detach', '--privileged', K3S, 'server',
+                             '--disable=traefik,servicelb,metrics-server,local-storage').strip()
         deadline = time.monotonic() + 120
         while 'default' not in self.kubectl('get', 'serviceaccount', '--output=name', check=False):
             if time.monotonic() > deadline:
-                raise RuntimeError('K3s did not start:\n' + run('docker', 'logs', '--tail=20', self.name))
+                raise RuntimeError('K3s did not start:\n' + run('docker', 'logs', '--tail=20', self.container))
             time.sleep(2)
 
     def create(self, pods):
@@ -69,13 +68,17 @@ class Cluster:
         addresses = {(item['metadata']['namespace'], item['metadata']['name']): item['status']['podIP'] for item in listed}
         return [{**pod, 'address': addresses[pod['namespace'], pod['name']]} for pod in pods]
 
+    def remove(self):
+        if self.container:
+            run('docker', 'rm', '--force', '--volumes', self.container, check=False)
+
     def connections(self, pods):
         """Every (sender, receiver, port) that answers, measured from inside each sender at once."""
         targets = [(f"{pod['address']}:{port}", label(pod), port) for pod in pods for port in pod['ports'].values()]
         script = ''.join(f'(wget -q -T 3 -O /dev/null http://{address}/index.html && echo {address}) & '
                          for address, _, _ in targets) + 'wait'
         running = [(pod, subprocess.Popen(
-            ['docker', 'exec', self.name, 'kubectl', 'exec', '--namespace', pod['namespace'], pod['name'], '--', 'sh', '-c', script],
+            ['docker', 'exec', self.container, 'kubectl', 'exec', '--namespace', pod['namespace'], pod['name'], '--', 'sh', '-c', script],
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)) for pod in pods]
         found = set()
         for pod, process in running:
@@ -130,11 +133,11 @@ if __name__ == '__main__':
     version = json.loads((cluster.ROOT / 'foundation/k3s/pins.json').read_text())['k3s']['version']
     if version.replace('+', '-') not in K3S:
         sys.exit(f'This rehearsal uses another K3s than production ({version}). Update K3S.')
-    kubernetes = Cluster(f'battlefield-network-policies-{int(time.time())}')
+    kubernetes = Cluster()
     try:
         kubernetes.start()
         rehearse(kubernetes)
     except (RuntimeError, subprocess.SubprocessError) as error:
         sys.exit(f"{error}\n{getattr(error, 'stderr', '') or ''}")
     finally:
-        run('docker', 'rm', '--force', '--volumes', kubernetes.name, check=False)
+        kubernetes.remove()

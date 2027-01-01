@@ -65,6 +65,15 @@ class NetworkPolicyTest(unittest.TestCase):
                                         for policy in self.policies for sender in [*self.pods, gateway]),
                                     f'{name}:{port} has no allowed sender')
 
+    def test_monitoring_rollout_can_check_kibana(self):
+        """cluster_deploy_kibana_objects_present calls Kibana from inside the Elasticsearch pod."""
+        library = (cluster.ROOT / 'delivery/lib/kubernetes-deployment.sh').read_text()
+        self.assertIn('exec deployment/battlefield-elasticsearch ', library)
+        self.assertIn('cluster_deploy_logging_get "http://battlefield-kibana:5601/', library)
+        elasticsearch, = [pod for pod in self.pods if pod['name'] == 'battlefield-elasticsearch']
+        kibana, = [pod for pod in self.pods if pod['name'] == 'battlefield-kibana']
+        self.assertTrue(any(cluster.admits(policy, elasticsearch, kibana, 5601) for policy in self.policies))
+
     def test_prometheus_reaches_every_scraped_pod(self):
         prometheus, = self.matching(cluster.launch.PROMETHEUS['podSelector'])
         scraped = [pod for pod in self.pods if pod['scraped']]

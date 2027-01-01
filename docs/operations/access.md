@@ -68,7 +68,7 @@ it. Everything else is refused, also between pods of the namespace:
 | Prometheus | 9090 | Grafana |
 | kube-state-metrics | 8080 | Prometheus |
 | Elasticsearch | 9200 | Kibana, and Fluent Bit in `battlefield-logging` |
-| Kibana | 5601 | Envoy gateway, Kibana setup job |
+| Kibana | 5601 | Envoy gateway, Kibana setup job, and Elasticsearch, whose pod runs the check after a monitoring rollout |
 | Grafana | 3000 | Envoy gateway |
 
 [`render-limited-launch.py`](../../delivery/scripts/render-limited-launch.py) holds this list. A
@@ -88,9 +88,10 @@ connections first. For a policy-only change, run `./delivery/scripts/reconcile-n
 it reads no tunnel credentials and does not restart the connector. Policy-only source changes
 select the `network-policy` component, so no images are rebuilt.
 
-K3s enforces the policies, and so does the network of current Kind versions. Delivery does not
-apply these policies to Kind, where Langfuse and the gateway need connections that production
-does not have.
+K3s enforces the policies, and so does the network of current Kind versions. Delivery applies
+them in the production environment only, whichever cluster that is. A development cluster does
+not get them, because Langfuse and the gateway need connections there that production does not
+have.
 
 ### Verify exposure
 

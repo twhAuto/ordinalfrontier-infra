@@ -32,8 +32,8 @@ def tunnel():
 
 def documents():
     with tempfile.TemporaryDirectory() as out:
-        subprocess.run(['bash', '-c', 'source "$1/delivery/lib/application-files.sh" && project_dir="$1" stage_manifests "$2"',
-                        'bash', str(ROOT), out], check=True)
+        subprocess.run(['bash', '-ec', 'project_dir="$1"; source "$1/delivery/lib/application-files.sh"; stage_manifests "$2"',
+                        'stage', str(ROOT), out], check=True)
         # Base manifests only: overlays change storage and images, not labels or ports.
         files = [path for folder in ('services', 'infra') for path in sorted(Path(out, folder).rglob('*.yaml'))]
         found = [document for path in files for document in yaml.safe_load_all(path.read_text()) if document]
