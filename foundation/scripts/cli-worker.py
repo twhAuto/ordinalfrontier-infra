@@ -52,7 +52,10 @@ GUEST = 'vm-admin@192.168.234.2'
 DOMAIN = 'battlefield-agent'
 WORKER_ENV = '/etc/battlefield-agent/worker.env'
 MARKER = '/etc/battlefield-cli-bootstrap/guest.json'
+# Every agent reads its secret under this name. The production env file holds the CLI
+# worker's under a name of its own, or under this one when both agents share a secret.
 SECRET_KEY = 'BATTLEFIELD_AGENT_SECRET'
+CLI_SECRET_KEY = 'BATTLEFIELD_CLI_AGENT_SECRET'
 SECRET = re.compile(r'[A-Za-z0-9_+/=-]{32,512}')
 PUBLISHED = ('replace-with-',)
 RETIRED = 'local-development-capability-secret-change-me'
@@ -109,7 +112,7 @@ SIGNAL_RETRY_SECONDS = 30
 
 
 def production_worker_secret(path=PRODUCTION_ENV):
-    """Read BATTLEFIELD_AGENT_SECRET from the literal production env file and validate it."""
+    """Read the CLI worker's secret from the literal production env file and validate it."""
     values = {}
     for line in Path(path).read_text().splitlines():
         if line.strip() and not line.lstrip().startswith('#') and '=' in line:
@@ -117,9 +120,10 @@ def production_worker_secret(path=PRODUCTION_ENV):
             if key in values:
                 raise ValueError('Duplicate setting in the production env file')
             values[key] = value
-    secret = values.get(SECRET_KEY, '')
+    key = CLI_SECRET_KEY if CLI_SECRET_KEY in values else SECRET_KEY
+    secret = values.get(key, '')
     if not SECRET.fullmatch(secret) or secret.startswith(PUBLISHED) or secret == RETIRED:
-        raise ValueError(SECRET_KEY + ' in the production env file is missing, malformed or a published placeholder')
+        raise ValueError(key + ' in the production env file is missing, malformed or a published placeholder')
     return secret
 
 

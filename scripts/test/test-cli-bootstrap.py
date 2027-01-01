@@ -263,7 +263,7 @@ class CLIBootstrapTests(unittest.TestCase):
     def test_worker_secret_prefers_the_bound_application_file(self):
         secret = 'a' * 64
         calls = []
-        server = types.SimpleNamespace(private_file=Path, remote_python=lambda *arguments: calls.append(arguments) or secret + '\n')
+        server = types.SimpleNamespace(private_file=Path, remote_python=lambda *arguments: calls.append(arguments) or secret.encode() + b'\n')
         with tempfile.TemporaryDirectory() as directory:
             bound = Path(directory) / 'application.env'
             bound.write_text('BATTLEFIELD_AGENT_SECRET=' + secret + '\n')
@@ -274,6 +274,12 @@ class CLIBootstrapTests(unittest.TestCase):
                 os.environ.pop('BATTLEFIELD_APPLICATION_FILE', None)
                 self.assertEqual(cli.worker_secret(types.SimpleNamespace(local=False), {}, config(), server), secret)
             self.assertEqual(json.loads(calls[0][2]), {'path': '/home/operator/.config/autonomous-battlefield/production/.env'})
+            # The program for the host runs without this repository and reads the same value.
+            bound.write_text('BATTLEFIELD_AGENT_SECRET=' + 'b' * 64 + '\nBATTLEFIELD_CLI_AGENT_SECRET=' + secret + '\n')
+            for path, expected in ((bound, secret), (bound.with_name('missing'), '')):
+                result = subprocess.run([sys.executable, '-I', '-c', calls[0][1]], input=json.dumps({'path': str(path)}),
+                                        capture_output=True, text=True, check=True)
+                self.assertEqual(result.stdout.strip(), expected)
 
     def test_unknown_conflicting_file_is_not_adopted_or_written(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(boundary, 'safe_components', side_effect=Path):

@@ -5,7 +5,7 @@ isolated `battlefield-agent` VM. Three things must hold for those battles to run
 
 - The VM is running.
 - The host MCP bridge reaches the current AI gateway pod.
-- The worker holds the same `BATTLEFIELD_AGENT_SECRET` as production.
+- The worker holds the [secret](#secret-rotation) that production expects from it.
 
 The worker binary should also match the release production runs, so it speaks the
 same protocol as the gateway and supports current settings. Codex, Claude Code and
@@ -71,7 +71,7 @@ Apply repairs only what is needed:
 - **`start-vm`:** starts the VM and waits for SSH.
 - **`restart-bridge`:** restarts `battlefield-mcp-bridge`. Its `kubectl port-forward` stays bound to the gateway pod it started with, so it stops working after every gateway rollout until restarted. The watchdog does this automatically once installed.
 - **`retarget-bridge`:** changes a bridge that was registered with the gateway's earlier Service name, `battlefield-mcp`, to `battlefield-ai-gateway`, then restarts it. It updates the installed unit files and the host's ownership marker, and the registered copies in `cli.files/` once the bridge reaches the gateway. A run that stops before that leaves the change to the next plan, which proposes it again. An installed unit file with any other content than its registered copy, before or after this change, stops the run without changing the bridge files.
-- **`sync-worker-secret`:** replaces only the `BATTLEFIELD_AGENT_SECRET` line of `/etc/battlefield-agent/worker.env` with the value from the production `.env`, which Jenkins binds from its [`battlefield-production-application-env` credential](jenkins.md#production-application-configuration). It also updates the bootstrap ownership marker's fingerprint for that file and restarts `battlefield-worker`.
+- **`sync-worker-secret`:** replaces only the `BATTLEFIELD_AGENT_SECRET` line of `/etc/battlefield-agent/worker.env` with the [CLI worker's secret](#secret-rotation) from the production `.env`, which Jenkins binds from its [`battlefield-production-application-env` credential](jenkins.md#production-application-configuration). It also updates the bootstrap ownership marker's fingerprint for that file and restarts `battlefield-worker`.
 - **`restart-worker`:** restarts an inactive or unhealthy worker.
 - **`enable-worker`:** re-enables a worker that is running but disabled, so it survives a reboot.
 - **`resume-worker`:** resumes claims on a worker that an interrupted run left draining.
@@ -238,11 +238,32 @@ the new release, then merge, promote and run `apply`.
 
 ## Secret rotation
 
-`BATTLEFIELD_AGENT_SECRET` in the production `.env` is the single source of truth.
-After rotating it and [updating the Jenkins credential](jenkins.md#production-application-configuration),
-start `battlefield-platform/delivery` (application pods) and then run `apply` on this
-job (CLI worker). The CLI bootstrap uses the same value, so its ownership checks stay
-consistent with the job's changes.
+The production `.env` is the single source of truth. It holds one secret for each agent:
+`BATTLEFIELD_CLI_AGENT_SECRET` for this worker and `BATTLEFIELD_AGENT_SECRET` for the agent
+in the cluster, each of which
+[reaches only its own jobs](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/system-architecture.md#worker-identity).
+In the guest, the worker reads its secret under the name `BATTLEFIELD_AGENT_SECRET`. Without
+`BATTLEFIELD_CLI_AGENT_SECRET` in the production `.env`, this job and the
+[CLI bootstrap](cli-bootstrap.md) use `BATTLEFIELD_AGENT_SECRET`, which a release with one
+shared secret expects.
+
+To replace the CLI worker's secret while it keeps working:
+
+1. In the production `.env`, move the present value to
+   `BATTLEFIELD_PREVIOUS_CLI_AGENT_SECRET`, and set `BATTLEFIELD_CLI_AGENT_SECRET` to a new
+   random value of at least 32 characters.
+   [Update the Jenkins credential](jenkins.md#production-application-configuration).
+2. Start `battlefield-platform/delivery`. The AI gateway then accepts both values.
+3. Run `apply` on this job, which gives the worker the new value.
+4. Remove `BATTLEFIELD_PREVIOUS_CLI_AGENT_SECRET`, update the credential and start the
+   delivery again. The earlier value stops working.
+
+Between steps 2 and 4 the worker can use either value, so a step that fails is repeated
+and nothing has to be undone. When the value has leaked, leave the previous setting out and
+skip step 4: the worker is refused between the delivery and `apply`.
+
+The agent in the cluster gets its secret from the delivery. Replace it the same way with
+`BATTLEFIELD_AGENT_SECRET` and `BATTLEFIELD_PREVIOUS_AGENT_SECRET`, without step 3.
 
 ## Delivery check
 

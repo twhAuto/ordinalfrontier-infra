@@ -64,6 +64,14 @@ class SecretTests(unittest.TestCase):
     def test_reads_a_valid_production_secret(self):
         self.assertEqual(worker.production_worker_secret(self.env('X=1\nBATTLEFIELD_AGENT_SECRET=' + SECRET + '\n')), SECRET)
 
+    def test_prefers_the_secret_of_the_cli_worker(self):
+        shared, own = 'BATTLEFIELD_AGENT_SECRET=' + 'c' * 32 + '\n', 'BATTLEFIELD_CLI_AGENT_SECRET='
+        previous = 'BATTLEFIELD_PREVIOUS_CLI_AGENT_SECRET=' + 'p' * 32 + '\n'
+        self.assertEqual(worker.production_worker_secret(self.env(shared + previous + own + SECRET + '\n')), SECRET)
+        for value in ('', 'short'):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'BATTLEFIELD_CLI_AGENT_SECRET'):
+                worker.production_worker_secret(self.env(shared + own + value + '\n'))
+
     def test_bound_application_file_replaces_the_profile_default(self):
         bound = self.env('BATTLEFIELD_AGENT_SECRET=' + SECRET + '\n')
         with mock.patch.dict(os.environ, {'BATTLEFIELD_APPLICATION_FILE': str(bound)}):

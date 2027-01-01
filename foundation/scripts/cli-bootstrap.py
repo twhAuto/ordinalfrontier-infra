@@ -369,20 +369,20 @@ def worker_secret(args, data, config, server):
     path = config['host']['home'] + '/' + PRODUCTION_ENV
     if args.local:
         return worker.production_worker_secret(path)
+    constants = ''.join(f'{name} = {getattr(worker, name)!r}\n' for name in ('SECRET_KEY', 'CLI_SECRET_KEY', 'SECRET', 'PUBLISHED', 'RETIRED'))
     code = inspect.getsource(worker.production_worker_secret).replace(
         'def production_worker_secret(path=PRODUCTION_ENV):', 'def production_worker_secret(path):') + '''
 import json, re, sys
 from pathlib import Path
-SECRET_KEY, SECRET = 'BATTLEFIELD_AGENT_SECRET', re.compile(r'[A-Za-z0-9_+/=-]{32,512}')
-PUBLISHED, RETIRED = ('replace-with-',), 'local-development-capability-secret-change-me'
+''' + constants + '''
 try:
     print(production_worker_secret(json.load(sys.stdin)['path']))
 except (OSError, ValueError, KeyError):
     print('')
 '''
-    secret = server.remote_python(data, code, json.dumps({'path': path}).encode(), False).strip()
+    secret = server.remote_python(data, code, json.dumps({'path': path}).encode(), False).decode().strip()
     if not secret:
-        raise ValueError('The host production env file has no valid BATTLEFIELD_AGENT_SECRET')
+        raise ValueError('The host production env file has no valid secret for the CLI worker')
     return secret
 
 

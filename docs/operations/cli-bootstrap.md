@@ -106,8 +106,9 @@ separate reviewed workflow. Deleting ownership markers bypasses this protection
 and is unsupported.
 
 The worker's `BATTLEFIELD_AGENT_SECRET` is not taken from the Vault. Bootstrap
-substitutes the value from the production `.env` and passes it to Ansible in a
-private vars file. Set `BATTLEFIELD_APPLICATION_FILE` to a private copy (mode 600)
+substitutes the [CLI worker's secret](cli-worker.md#secret-rotation) from the production
+`.env` and passes it to Ansible in a private vars file. Set
+`BATTLEFIELD_APPLICATION_FILE` to a private copy (mode 600)
 on the machine that runs bootstrap; without it, bootstrap reads
 `~/.config/autonomous-battlefield/production/.env` on the host, which a host that
 also runs the Jenkins agent
