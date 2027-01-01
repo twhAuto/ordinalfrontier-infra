@@ -82,6 +82,23 @@ class CLIBootstrapTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'loopback'):
                 cli.host_files(value)
 
+    def test_a_bridge_registered_with_the_earlier_gateway_service_can_be_adopted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'bundle'
+            value = self.bundle(path)
+            bridge = path / 'battlefield-mcp-bridge.service'
+            earlier = bridge.read_text().replace('service/battlefield-ai-gateway ', 'service/battlefield-mcp ')
+            bridge.write_text(earlier)
+            self.assertEqual(len(cli.host_files(value)), 8)
+            command = next(line for line in earlier.splitlines() if line.startswith('ExecStart='))
+            bridge.write_text(earlier.replace('--address=127.0.0.1', '--address=192.168.234.1').replace('28084:8084', '18084:8084'))
+            (path / '20-loopback.conf').write_text('[Service]\nExecStart=\n' + command + '\n')
+            self.assertEqual(len(cli.host_files(value)), 9)
+            for changed in (command.replace('battlefield-mcp ', 'battlefield-redis '), command.replace('28084', '18085')):
+                (path / '20-loopback.conf').write_text('[Service]\nExecStart=\n' + changed + '\n')
+                with self.assertRaisesRegex(ValueError, 'loopback'):
+                    cli.host_files(value)
+
     def test_unit_validation_rejects_wrong_sections_indented_commands_and_duplicates(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'bundle'; value = self.bundle(path)
