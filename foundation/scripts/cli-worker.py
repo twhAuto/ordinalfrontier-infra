@@ -959,16 +959,24 @@ class Worker:
         self.sudo(['systemctl', 'restart', 'battlefield-mcp-bridge-watchdog.service'])
 
     def retarget_bridge(self):
-        """Change the installed bridge and its marker, then the registered copies, so bootstrap stays consistent."""
+        """Move the installed bridge, its marker and the registered copies to the gateway's current Service.
+
+        The registered copies come last: the next plan finds the change unfinished until the bridge works.
+        """
         registered = {name: path.read_text() for name, path in self.registered_bridge().items()}
         updated = {name: content.replace(EARLIER_SERVICE, BRIDGE_SERVICE) for name, content in registered.items()}
         with tempfile.TemporaryDirectory(prefix='battlefield-cli-bridge-') as directory:
             request = Path(directory) / 'request.json'
             request.write_text(json.dumps({BRIDGE_FILES[name]: [registered[name], updated[name]] for name in registered}))
             self.sudo(['python3', '-c', HOST_RETARGET, str(request)])
+        self.sudo(['systemctl', 'daemon-reload'])
+        self.restart_bridge()
         for name, path in self.registered_bridge().items():
             write_private(path, updated[name])
-        self.sudo(['systemctl', 'daemon-reload'])
+
+    def restart_bridge(self):
+        self.sudo(['systemctl', 'restart', 'battlefield-mcp-bridge.service'])
+        self.wait_for(lambda: self.gateway('/readyz') // 100 == 2, 60, 'The MCP bridge did not reach the AI gateway after a restart')
 
     def wait_for(self, condition, seconds, message):
         deadline = time.monotonic() + seconds
@@ -987,9 +995,8 @@ class Worker:
                           240, 'The CLI VM started but did not accept SSH within 4 minutes')
         if 'retarget-bridge' in repairs:
             self.retarget_bridge()
-        if {'retarget-bridge', 'restart-bridge'} & set(repairs):
-            self.sudo(['systemctl', 'restart', 'battlefield-mcp-bridge.service'])
-            self.wait_for(lambda: self.gateway('/readyz') // 100 == 2, 60, 'The MCP bridge did not reach the AI gateway after a restart')
+        if 'restart-bridge' in repairs:
+            self.restart_bridge()
         guest = self.inspect(secret)['guest'] or {}
         if not guest.get('reachable'):
             raise ValueError('The CLI guest is not reachable with the automation key; run cli-worker.py authorize')

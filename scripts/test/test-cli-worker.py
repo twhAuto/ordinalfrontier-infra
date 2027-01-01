@@ -1189,6 +1189,7 @@ class BridgeTests(unittest.TestCase):
     """The move of the MCP bridge to the gateway's current Service, with real files instead of /etc."""
     UNIT = '[Service]\nExecStart=/usr/bin/kubectl -n battlefield port-forward --address=192.168.234.1 service/battlefield-mcp 18084:8084\n'
     OVERRIDE = '[Service]\nExecStart=\nExecStart=/usr/bin/kubectl -n battlefield port-forward --address=127.0.0.1 service/battlefield-mcp 28084:8084\n'
+    RESTART = [['systemctl', 'daemon-reload'], ['systemctl', 'restart', 'battlefield-mcp-bridge.service']]
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -1207,6 +1208,7 @@ class BridgeTests(unittest.TestCase):
         self.instance.config = {'bundle': str(self.bundle)}
         self.calls = []
         self.instance.sudo = self.sudo
+        self.instance.gateway = lambda path, secret=None: 204
         patched = mock.patch.object(worker, 'BRIDGE_FILES', {name: str(path) for name, path in self.installed.items()})
         patched.start()
         self.addCleanup(patched.stop)
@@ -1233,19 +1235,39 @@ class BridgeTests(unittest.TestCase):
     def test_the_installed_files_the_marker_and_the_registration_change_together(self):
         self.instance.retarget_bridge()
         self.assert_moved()
-        self.assertEqual(self.calls, [['systemctl', 'daemon-reload']])
+        self.assertEqual(self.calls, self.RESTART)
 
     def test_an_interrupted_change_finishes(self):
-        unit = self.installed['battlefield-mcp-bridge.service']
-        unit.write_text(self.UNIT.replace('service/battlefield-mcp ', 'service/battlefield-ai-gateway '))
-        self.instance.retarget_bridge()
-        self.assert_moved()
+        def fails_at(step):
+            def sudo(command):
+                if command[:2] == ['systemctl', step]:
+                    raise ValueError(step)
+                self.sudo(command)
+            return {'sudo': sudo}
+
+        def unreachable(condition, seconds, message):
+            raise ValueError(message)
+        for broken in (fails_at('daemon-reload'), fails_at('restart'), {'wait_for': unreachable}):
+            self.setUp()
+            with self.subTest(broken=broken), mock.patch.multiple(self.instance, create=True, **broken), self.assertRaises(ValueError):
+                self.instance.retarget_bridge()
+            # The registered copies decide whether the next plan proposes the change.
+            self.assertEqual({name: (self.bundle / name).read_text() for name in self.installed},
+                             {'battlefield-mcp-bridge.service': self.UNIT, '20-loopback.conf': self.OVERRIDE})
+            self.calls.clear()
+            self.instance.retarget_bridge()
+            self.assert_moved()
+            self.assertEqual(self.calls, self.RESTART)
 
     def test_a_host_without_the_loopback_override_changes_only_its_unit(self):
         for path in (self.installed.pop('20-loopback.conf'), self.bundle / '20-loopback.conf'):
             path.unlink()
+        unit = self.OVERRIDE.replace('ExecStart=\n', '')
+        for path in (self.installed['battlefield-mcp-bridge.service'], self.bundle / 'battlefield-mcp-bridge.service'):
+            path.write_text(unit)
         self.instance.retarget_bridge()
-        self.assertIn('service/battlefield-ai-gateway ', self.installed['battlefield-mcp-bridge.service'].read_text())
+        self.assertEqual(self.installed['battlefield-mcp-bridge.service'].read_text(),
+                         unit.replace('service/battlefield-mcp ', 'service/battlefield-ai-gateway '))
 
     def test_a_bridge_changed_by_hand_is_left_alone(self):
         override = self.installed['20-loopback.conf']
@@ -1257,7 +1279,6 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(self.calls, [])
 
     def test_apply_moves_the_bridge_then_restarts_it(self):
-        self.instance.gateway = lambda path, secret=None: 204
         self.instance.wait_for = lambda condition, seconds, message: None
         self.instance.inspect = lambda secret: {'guest': healthy()['guest']}
         key = self.bundle.parent / 'key'
@@ -1265,7 +1286,7 @@ class BridgeTests(unittest.TestCase):
         with mock.patch.object(worker, 'AUTOMATION_KEY', key):
             self.instance.apply(['retarget-bridge'], SECRET)
         self.assert_moved()
-        self.assertEqual(self.calls, [['systemctl', 'daemon-reload'], ['systemctl', 'restart', 'battlefield-mcp-bridge.service']])
+        self.assertEqual(self.calls, self.RESTART)
 
 
 class GuestScriptTests(unittest.TestCase):
