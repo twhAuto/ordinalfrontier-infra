@@ -105,8 +105,6 @@ def host_files(config):
 
 def validate_bundle(config, files):
     """Preserve reviewed older unit variants, but require the same effective boundary."""
-    # A bridge registered before the AI gateway's rename forwards its earlier Service until cli-worker.py moves it.
-    files = {name: content.replace(' service/battlefield-mcp ', ' service/battlefield-ai-gateway ') for name, content in files.items()}
     host = config['host']
     with tempfile.TemporaryDirectory() as work:
         output = Path(work) / 'rendered'

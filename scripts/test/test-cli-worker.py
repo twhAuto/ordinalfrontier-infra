@@ -33,7 +33,7 @@ worker = load('cli_worker', ROOT / 'foundation/scripts/cli-worker.py')
 def healthy(**overrides):
     checks = {'domain': 'running', 'host_units': {u: 'active' for u in worker.HOST_UNITS},
               'boot_start_enabled': True, 'bridge_watchdog_active': True, 'watchdog_enabled': True, 'stale_host_files': [],
-              'bridge_service_current': True, 'bridge_reachable': True, 'gateway_accepts_worker_secret': True, 'automation_key': True,
+              'bridge_reachable': True, 'gateway_accepts_worker_secret': True, 'automation_key': True,
               'release': {'image_digest': 'd' * 64},
               'guest': {'reachable': True, 'identity_matches': True, 'secret_matches': True, 'marker_matches': True,
                         'worker_active': True, 'worker_enabled': True, 'worker_health': 204,
@@ -103,9 +103,6 @@ class PlanningTests(unittest.TestCase):
         cases = [
             (healthy(domain='shut off', guest=None), ['start-vm']),
             (healthy(bridge_reachable=False), ['restart-bridge']),
-            # Moving the bridge to the gateway's current Service restarts it too.
-            (healthy(bridge_service_current=False), ['retarget-bridge']),
-            (healthy(bridge_service_current=False, bridge_reachable=False), ['retarget-bridge']),
             (healthy(secret_matches=False), ['sync-worker-secret']),
             (healthy(worker_health=0), ['restart-worker']),
             (healthy(worker_enabled=False), ['enable-worker']),
@@ -179,8 +176,6 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual(worker.notices(healthy(binary_pending=True, binary_registered=False)),
                          ['CLI worker binary differs from the production release; run apply to upgrade it'])
         self.assertIn('unknown', worker.notices(healthy(release_known=False, binary_current=False))[0])
-        self.assertIn('earlier Service', worker.notices(healthy(bridge_service_current=False, guest=None))[0])
-        self.assertEqual(worker.Worker.problems(healthy(bridge_service_current=False)), [])
         self.assertEqual(worker.notices(healthy()), [])
         self.assertEqual(worker.notices(healthy(guest=None)), [])
 
@@ -284,7 +279,6 @@ class PlanningTests(unittest.TestCase):
         instance.host_files_current = lambda: []
         instance.release = lambda: None
         instance.cli_info = {}
-        instance.registered_bridge = lambda: {}
         for status, reachable in ((204, True), (200, True), (503, False), (0, False)):
             instance.gateway = lambda path, secret=None, status=status: status if path == '/readyz' else 401
             with self.subTest(status=status), mock.patch.object(worker, 'AUTOMATION_KEY', Path('/nonexistent')):
@@ -1183,110 +1177,6 @@ class HostTests(unittest.TestCase):
         self.assertEqual(command, ['sudo', '-S', '-p', '', 'systemctl', 'daemon-reload'])
         self.assertEqual(data, b'host-sudo-password\n')
         self.assertNotIn('host-sudo-password', ' '.join(command))
-
-
-class BridgeTests(unittest.TestCase):
-    """The move of the MCP bridge to the gateway's current Service, with real files instead of /etc."""
-    UNIT = '[Service]\nExecStart=/usr/bin/kubectl -n battlefield port-forward --address=192.168.234.1 service/battlefield-mcp 18084:8084\n'
-    OVERRIDE = '[Service]\nExecStart=\nExecStart=/usr/bin/kubectl -n battlefield port-forward --address=127.0.0.1 service/battlefield-mcp 28084:8084\n'
-    RESTART = [['systemctl', 'daemon-reload'], ['systemctl', 'restart', 'battlefield-mcp-bridge.service']]
-
-    def setUp(self):
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        root = Path(directory.name)
-        self.bundle, self.marker = root / 'cli.files', root / 'host.json'
-        self.bundle.mkdir()
-        self.installed = {name: root / name for name in worker.BRIDGE_FILES}
-        for name, content in (('battlefield-mcp-bridge.service', self.UNIT), ('20-loopback.conf', self.OVERRIDE)):
-            self.installed[name].write_text(content)
-            (self.bundle / name).write_text(content)
-            (self.bundle / name).chmod(0o600)
-        self.marker.write_text(json.dumps({'identity': {}, 'files': {
-            '/etc/squid/squid.conf': 'kept', **{str(path): sha(path.read_bytes()) for path in self.installed.values()}}}))
-        self.instance = object.__new__(worker.Worker)
-        self.instance.config = {'bundle': str(self.bundle)}
-        self.calls = []
-        self.instance.sudo = self.sudo
-        self.instance.gateway = lambda path, secret=None: 204
-        patched = mock.patch.object(worker, 'BRIDGE_FILES', {name: str(path) for name, path in self.installed.items()})
-        patched.start()
-        self.addCleanup(patched.stop)
-
-    def sudo(self, command):
-        if command[0] != 'python3':
-            self.calls.append(command)
-            return
-        code = command[2].replace('/etc/battlefield-cli-bootstrap/host.json', str(self.marker))
-        result = subprocess.run([sys.executable, '-c', code, *command[3:]], capture_output=True, timeout=30)
-        if result.returncode:
-            raise ValueError(result.stderr.decode())
-
-    def assert_moved(self):
-        for name, content in (('battlefield-mcp-bridge.service', self.UNIT), ('20-loopback.conf', self.OVERRIDE)):
-            expected = content.replace('service/battlefield-mcp ', 'service/battlefield-ai-gateway ')
-            self.assertEqual(self.installed[name].read_text(), expected)
-            self.assertEqual((self.bundle / name).read_text(), expected)
-            self.assertEqual((self.bundle / name).stat().st_mode & 0o777, 0o600)
-        files = json.loads(self.marker.read_text())['files']
-        self.assertEqual(files, {'/etc/squid/squid.conf': 'kept',
-                                 **{str(path): sha(path.read_bytes()) for path in self.installed.values()}})
-
-    def test_the_installed_files_the_marker_and_the_registration_change_together(self):
-        self.instance.retarget_bridge()
-        self.assert_moved()
-        self.assertEqual(self.calls, self.RESTART)
-
-    def test_an_interrupted_change_finishes(self):
-        def fails_at(step):
-            def sudo(command):
-                if command[:2] == ['systemctl', step]:
-                    raise ValueError(step)
-                self.sudo(command)
-            return {'sudo': sudo}
-
-        def unreachable(condition, seconds, message):
-            raise ValueError(message)
-        for broken in (fails_at('daemon-reload'), fails_at('restart'), {'wait_for': unreachable}):
-            self.setUp()
-            with self.subTest(broken=broken), mock.patch.multiple(self.instance, create=True, **broken), self.assertRaises(ValueError):
-                self.instance.retarget_bridge()
-            # The registered copies decide whether the next plan proposes the change.
-            self.assertEqual({name: (self.bundle / name).read_text() for name in self.installed},
-                             {'battlefield-mcp-bridge.service': self.UNIT, '20-loopback.conf': self.OVERRIDE})
-            self.calls.clear()
-            self.instance.retarget_bridge()
-            self.assert_moved()
-            self.assertEqual(self.calls, self.RESTART)
-
-    def test_a_host_without_the_loopback_override_changes_only_its_unit(self):
-        for path in (self.installed.pop('20-loopback.conf'), self.bundle / '20-loopback.conf'):
-            path.unlink()
-        unit = self.OVERRIDE.replace('ExecStart=\n', '')
-        for path in (self.installed['battlefield-mcp-bridge.service'], self.bundle / 'battlefield-mcp-bridge.service'):
-            path.write_text(unit)
-        self.instance.retarget_bridge()
-        self.assertEqual(self.installed['battlefield-mcp-bridge.service'].read_text(),
-                         unit.replace('service/battlefield-mcp ', 'service/battlefield-ai-gateway '))
-
-    def test_a_bridge_changed_by_hand_is_left_alone(self):
-        override = self.installed['20-loopback.conf']
-        override.write_text(self.OVERRIDE + 'Nice=1\n')
-        with self.assertRaisesRegex(ValueError, 'differs from its registered content'):
-            self.instance.retarget_bridge()
-        self.assertEqual(self.installed['battlefield-mcp-bridge.service'].read_text(), self.UNIT)
-        self.assertEqual((self.bundle / 'battlefield-mcp-bridge.service').read_text(), self.UNIT)
-        self.assertEqual(self.calls, [])
-
-    def test_apply_moves_the_bridge_then_restarts_it(self):
-        self.instance.wait_for = lambda condition, seconds, message: None
-        self.instance.inspect = lambda secret: {'guest': healthy()['guest']}
-        key = self.bundle.parent / 'key'
-        key.touch(0o600)
-        with mock.patch.object(worker, 'AUTOMATION_KEY', key):
-            self.instance.apply(['retarget-bridge'], SECRET)
-        self.assert_moved()
-        self.assertEqual(self.calls, self.RESTART)
 
 
 class GuestScriptTests(unittest.TestCase):
