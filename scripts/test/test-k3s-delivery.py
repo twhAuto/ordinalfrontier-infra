@@ -134,6 +134,13 @@ elif 'wait' in args and 'job/battlefield-migrate' in args:
 elif 'get deployment battlefield-tunnel' in text:
     if os.environ.get('TUNNEL_UNREADABLE'): sys.exit(1)
     print(os.environ.get('TUNNEL_REPLICAS',''),end='')
+elif 'patch deployment battlefield-tunnel' in text:
+    # Like the API server: the patch applies only if its test of the live replicas holds.
+    patch=Path(args[args.index('--patch-file')+1]).read_text()
+    test,change=json.loads(patch)
+    assert args[args.index('patch')+3]=='--type=json' and test['op']=='test' and test['path']=='/spec/replicas', args
+    if str(test['value'])!=os.environ.get('TUNNEL_REPLICAS_LATER',os.environ['TUNNEL_REPLICAS']): sys.exit(1)
+    Path(os.environ['FIXTURE'],'tunnel-change.json').write_text(json.dumps(change))
 elif 'create secret' in text: print('{}')
 elif 'config view' in text: print('synthetic-kubeconfig')
 elif 'get pvc' in text: print('{"items":[]}')
@@ -222,15 +229,26 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
         credentials.chmod(0o600)
         with self.profile.open('a') as stream:
             stream.write(f'BF_TUNNEL_ID={tunnel}\nBF_TUNNEL_IMAGE=cloudflare/cloudflared@sha256:{"b"*64}\nBF_TUNNEL_CREDENTIALS_FILE={credentials.name}\n')
-        update=['network-policies.json','-','tunnel.json']
-        for replicas,options,expected in (('2',['--if-running'],update),('0',['--if-running'],[]),('',['--if-running'],[]),('0',[],update)):
+        def changes():
+            return [Path(c[c.index('-f')+1]).name if 'apply' in c else 'patch' for c in self.calls if 'apply' in c or 'patch' in c]
+        activation=['network-policies.json','-','tunnel.json']
+        update=['-','tunnel-config.json','patch']
+        for replicas,options,expected in (('2',['--if-running'],update),('1',['--if-running'],update),('0',['--if-running'],[]),
+                                          ('',['--if-running'],[]),('0',[],activation),('2',[],activation)):
             with self.subTest(replicas=replicas,options=options):
                 self.run_script('deploy-tunnel.sh',*options,TUNNEL_REPLICAS=replicas)
-                self.assertEqual([Path(c[c.index('-f')+1]).name for c in self.calls if 'apply' in c],expected)
+                self.assertEqual(changes(),expected)
+        change=json.loads((self.directory/'tunnel-change.json').read_text())
+        self.assertEqual((change['op'],change['path']),('replace','/spec/template'))
+        self.assertEqual(change['value']['spec']['containers'][0]['image'],'cloudflare/cloudflared@sha256:'+'b'*64)
+        # An operator stops the tunnel between the check and the update.
+        stopped=self.run_script('deploy-tunnel.sh','--if-running',ok=False,TUNNEL_REPLICAS='2',TUNNEL_REPLICAS_LATER='0')
+        self.assertIn('The connectors were not updated',stopped.stderr)
+        self.assertEqual(changes(),update)
         for options,settings in ((['--if-running'],{'TUNNEL_UNREADABLE':'1'}),(['--other'],{})):
             with self.subTest(options=options,settings=settings):
                 self.run_script('deploy-tunnel.sh',*options,ok=False,**settings)
-                self.assertFalse([c for c in self.calls if 'apply' in c])
+                self.assertEqual(changes(),[])
 
     def test_production_delivery_never_touches_monitoring(self):
         monitoring=('observability','logging','kibana','elasticsearch','grafana','prometheus','tempo','collector','fluent')

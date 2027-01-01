@@ -370,8 +370,7 @@ but deploys nothing. Merging a changed
    revision; every script and other manifest comes from `main` of this repository. The
    build's description names both revisions.
 2. An update of the [public tunnel](access.md#production-profile-and-tunnel-activation), if it
-   is running. Its connectors restart only when their configuration, credentials or image
-   changed. If this fails, the application stays untouched.
+   is running. If this fails, the application stays untouched.
 3. Production rollout of every component except monitoring with the dedicated
    kubeconfig, recorded previous backend and frontend digests, migration gating, and
    Kyverno admission verification.

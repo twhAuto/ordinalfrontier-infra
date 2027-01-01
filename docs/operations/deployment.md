@@ -79,9 +79,9 @@ Tunnel activation is a separate, explicit operation:
 ```
 It validates production settings, generates resources temporarily, updates the
 tunnel Secret, and rolls the connector only when its config, credentials, or image
-changes. The [delivery job](jenkins.md#production-delivery) does the same for a tunnel that is
-running, and never starts one. See [production access](access.md) for network and
-Access requirements.
+changes. Normal application deployments never activate public access. See
+[production access](access.md#production-profile-and-tunnel-activation) for updates to a running
+tunnel, and for network and Access requirements.
 
 ### Other managed credentials and validation
 
