@@ -46,6 +46,24 @@ scrape_configs:
       - source_labels:
           - __meta_kubernetes_pod_name
         target_label: scrape_pod
+    metric_relabel_configs:
+      # Of the public tunnel's series, keep only those the dashboard reads. cloudflared
+      # adds runtime, transport and edge-location series to every replica.
+      - source_labels:
+          - component
+        regex: tunnel
+        target_label: __tmp_drop
+        replacement: "yes"
+      - source_labels:
+          - component
+          - __name__
+        regex: "tunnel;cloudflared_tunnel_(request_errors|response_by_code|total_requests)"
+        target_label: __tmp_drop
+        replacement: ""
+      - source_labels:
+          - __tmp_drop
+        regex: "yes"
+        action: drop
 
   - job_name: kubernetes-cadvisor
     scheme: https

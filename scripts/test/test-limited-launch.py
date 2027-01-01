@@ -2,6 +2,7 @@
 """Validate rendered public routes and VM boundary artifacts without changing a host."""
 import importlib.util
 import json
+import re
 import sys
 sys.dont_write_bytecode = True
 from pathlib import Path
@@ -33,11 +34,32 @@ class LaunchTests(unittest.TestCase):
             self.assertEqual((Path(out)/'tunnel.json').stat().st_mode & 0o777, 0o600)
             resources = json.loads((Path(out)/'tunnel.json').read_text())['items']
             self.assertEqual([r['kind'] for r in resources], ['ConfigMap', 'Deployment'])
+            pod = resources[1]['spec']['template']['metadata']
+            self.assertEqual(pod['labels'], {'app': 'battlefield-tunnel', 'app.kubernetes.io/component': 'tunnel'})
+            self.assertEqual({k: v for k, v in pod['annotations'].items() if k.startswith('prometheus.io/')},
+                {'prometheus.io/scrape': 'true', 'prometheus.io/port': '2000', 'prometheus.io/path': '/metrics'})
+            self.assertEqual(config['metrics'], '0.0.0.0:2000')
             policies = json.loads((Path(out)/'network-policies.json').read_text())['items']
             self.assertEqual(len(policies), 2)
             self.assert_scrape_policy_boundaries(policies)
             args.cloudflared_image = 'cloudflare/cloudflared:latest'
             with self.assertRaises(ValueError): launch.render(args)
+
+    def test_prometheus_keeps_exactly_the_tunnel_series_on_the_dashboard(self):
+        observability = ROOT/'services/observability'
+        # Mark every tunnel series, unmark the kept ones, then drop what is still marked.
+        rules = re.search(r'    metric_relabel_configs:\n'
+            r'(?: +#.*\n)*'
+            r' +- source_labels:\n +- component\n +regex: tunnel\n +target_label: __tmp_drop\n +replacement: "yes"\n'
+            r' +- source_labels:\n +- component\n +- __name__\n +regex: "tunnel;cloudflared_tunnel_\(([a-z_|]+)\)"\n'
+            r' +target_label: __tmp_drop\n +replacement: ""\n'
+            r' +- source_labels:\n +- __tmp_drop\n +regex: "yes"\n +action: drop\n\n',
+            (observability/'prometheus/prometheus.yml').read_text())
+        self.assertIsNotNone(rules)
+        dashboard = json.loads((observability/'grafana/kubernetes-workloads.json').read_text())
+        queries = ' '.join(t['expr'] for p in dashboard['panels'] for t in p['targets'])
+        self.assertEqual(sorted(rules.group(1).split('|')),
+            sorted(set(re.findall(r'cloudflared_tunnel_([a-z_]+)', queries))))
 
     def test_guest_hostname_has_its_own_access_validated_routes(self):
         with tempfile.TemporaryDirectory() as out:
