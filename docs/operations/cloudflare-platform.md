@@ -48,9 +48,8 @@ unknown security fields and conflicting resources stop the operation. Existing
 App Launcher and unrelated resources are outside ownership. A TXT/CAA or other
 additional DNS record at the application hostname is also refused; this contract
 owns one CNAME exclusively. Configuration drift is refused; this is not a general
-Access policy editor or credential rotator. After an intentional manual policy or
-service-token change there is no supported way yet to update the recorded
-ownership; see [policy changes and the Cloudflare workflow](access.md#policy-changes-and-the-cloudflare-workflow).
+Access policy editor or credential rotator. An intentional policy or service-token change
+is made by hand and then [recorded](#record-an-intentional-policy-change).
 
 ## Capture and adopt the current production configuration
 
@@ -112,6 +111,40 @@ new. Apply consumes its review before mutation; a failed operation needs a fresh
 plan. Reports contain no memberships, connector secret or service client identity.
 Verify live adoption separately from disposable lifecycle testing.
 
+## Record an intentional policy change
+
+Apply records a digest of the captured inputs, so after a policy or service-token change
+made by hand, plan, apply and verify refuse both the old capture and a new one. To record
+the change, give the new capture and the recorded one:
+
+1. Capture the configuration again into a new Vault path, as above. Keep the earlier Vault:
+   the workflow accepts only the inputs it recorded.
+2. Plan with both:
+
+   ```bash
+   python3 foundation/scripts/cloudflare.py plan --revision "$revision" \
+     --previous-vault "$private_dir/cloudflare-inputs.vault" \
+     --vault "$private_dir/cloudflare-inputs-2.vault" \
+     --report "$private_dir/cloudflare-update-plan.json"
+   ```
+
+3. Compare `ownership_update` in the report with the change you made. For every policy that
+   was added, removed or changed it shows the earlier and the new fingerprint, decision,
+   precedence and number of selectors of each kind. For the groups, service tokens and
+   identity providers that the policies name, it shows the fingerprints that came and went.
+   Names, addresses and client IDs stay out of the report. `changes` must be
+   `update_ownership` alone.
+4. Run apply with the same two Vaults and `--review`. Then run verify and a repeat plan with
+   the new Vault only; both must report no changes.
+
+The plan stops when the live configuration differs from the new capture, when the previous
+Vault is not the recorded one, or when anything except policies and the identities they name
+differs between the two: account, zone, hostname, issuer, tunnel, DNS record, application or
+connector credential. Only an adopted application can be updated this way, not one that this
+workflow created. Apply changes nothing at Cloudflare and replaces `owner.json` in one step,
+so an interrupted run leaves either the earlier record or the new one. Review a fresh plan
+with the same two Vaults to continue.
+
 ## Fresh creation and delivery handoff
 
 Reuse the captured policy intent and existing external identity references. Choose
@@ -169,7 +202,7 @@ controller state private. Scheduled/off-host backup policy remains deferred.
 
 `python3 scripts/test/test-cloudflare.py` exercises synthetic API lifecycle,
 pagination, failed/ambiguous requests, unsafe selectors, ownership drift, review
-expiry/replay, private-file rules and secret-free reporting. It runs in the full
+expiry/replay, ownership updates, private-file rules and secret-free reporting. It runs in the full
 [infrastructure suite](../../README.md#checks) with Ansible syntax checks.
 
 The optional live fixture uses a random `battlefield-ab141-test-*` hostname and

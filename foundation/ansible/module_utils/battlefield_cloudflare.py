@@ -1,4 +1,4 @@
-"""Cloudflare API capture and review-bound lifecycle. No updates, deletion or rotation."""
+"""Cloudflare API capture and review-bound lifecycle. Never updates, deletes or rotates a cloud resource."""
 import base64
 import copy
 from datetime import datetime, timezone
@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 
 from ansible.module_utils.battlefield_cloudflare_policy import (
-    ORG_FIELDS, app_spec, digest, hostname, identifier,
+    ORG_FIELDS, app_spec, digest, hostname, identifier, ownership_update,
     policy_spec, references, require, rules, selected, validate,
 )
 
@@ -196,7 +196,8 @@ def covers(value, target):
 
 
 class Engine:
-    def __init__(self, api, config, state_root, revision, machine_id):
+    def __init__(self, api, config, state_root, revision, machine_id, previous=None):
+        """previous holds the recorded inputs when config shall take their place."""
         self.api, self.config = api, validate(copy.deepcopy(config))
         config = self.config
         self.prefix = '/accounts/' + config['account_id']
@@ -206,15 +207,22 @@ class Engine:
         self.owner_path, self.receipt_path = self.directory / 'owner.json', self.directory / 'review.json'
         self.binding = {'schema': 1, 'revision': revision, 'machine_id': machine_id, 'inputs': digest(config)}
         self.owner = read_private(self.owner_path) if self.owner_path.exists() else None
+        self.update = None
+        require(previous is None or self.owner, 'No ownership is recorded; adopt without previous inputs')
         if self.owner:
-            require(self.owner['inputs'] == self.binding['inputs'] and self.owner['machine_id'] == machine_id,
-                    'Owned configuration or physical host changed; explicit recovery required')
+            if previous is not None and self.owner['inputs'] != self.binding['inputs']:
+                require(self.owner['inputs'] == digest(validate(previous)), 'The previous inputs are not the recorded ones')
+                self.update = ownership_update(previous, config)
+            require((self.update or self.owner['inputs'] == self.binding['inputs']) and self.owner['machine_id'] == machine_id,
+                    'Owned configuration or physical host changed; review an ownership update or recover explicitly')
             require(not self.owner.get('pending'), 'An earlier API mutation has an ambiguous result; inspect the private journal before recovery')
 
     def identities(self):
+        c = self.config
+        if self.update:
+            return {**self.owner['ids'], 'policies': [p['id'] for p in c['policies']]}
         if self.owner:
             return self.owner['ids']
-        c = self.config
         return {'tunnel': c['tunnel']['id'], 'application': c['application']['id'], 'dns': c['dns']['id'],
                 'policies': [p['id'] for p in c['policies']], 'aud': c['application']['aud']}
 
@@ -285,6 +293,8 @@ class Engine:
             observed['policies'].append({'id': identity, 'spec': policy_spec(value), 'reusable': value.get('reusable', False)})
         if not self.owner:
             changes.insert(0, 'record_ownership')
+        if self.update:
+            changes.insert(0, 'update_ownership')
         observed['owner'] = digest(self.owner) if self.owner else None
         return observed, changes
 
@@ -299,7 +309,8 @@ class Engine:
         receipt = {**self.binding, 'review_id': secrets.token_hex(16), 'created': time.time(),
                    'observation': digest(observed), 'changes': changes}
         write_private(self.receipt_path, receipt)
-        return self.report('plan', observed, changes, review_id=receipt['review_id'], expires_in_seconds=1800)
+        update = {'ownership_update': self.update} if self.update else {}
+        return self.report('plan', observed, changes, review_id=receipt['review_id'], expires_in_seconds=1800, **update)
 
     def verify(self):
         observed, changes = self.observe()
@@ -342,6 +353,11 @@ class Engine:
             if self.config['mode'] == 'create':
                 self.owner['credentials'] = {'AccountTag': self.config['account_id'], 'TunnelID': None,
                                             'TunnelSecret': base64.b64encode(secrets.token_bytes(32)).decode()}
+            self.save()
+        if self.update:
+            # One atomic replacement: an interrupted run leaves either the earlier record or this one.
+            self.owner = {**self.owner, 'inputs': self.binding['inputs'], 'ids': self.identities()}
+            self.update = None
             self.save()
         if self.config['mode'] == 'create':
             self.provision(observed['references'])

@@ -1,5 +1,6 @@
 """Narrow, versioned Cloudflare contract for the existing self-hosted application."""
 import base64
+from collections import Counter
 import copy
 import hashlib
 import json
@@ -165,6 +166,32 @@ def validate(config):
         require(isinstance(values, list) and {x['id'] for x in values} == ids and len(values) == len(ids),
                 'Referenced identity inventory is incomplete or ambiguous')
     return config
+
+
+def policy_summary(policy):
+    """What a reviewer may see of a policy: no name, address or identity."""
+    spec = policy['spec']
+    return {'fingerprint': digest(policy), 'precedence': spec['precedence'], 'decision': spec['decision'],
+            **{field: dict(Counter(kind for rule in spec[field] for kind in rule)) for field in ('include', 'exclude', 'require')}}
+
+
+def ownership_update(recorded, current):
+    """Describe how the Access policies and the identities they name changed; refuse any other change."""
+    require(recorded['mode'] == current['mode'] == 'adopt', 'Only the ownership of an adopted application can be updated')
+    for key in recorded.keys() - {'policies', 'references'}:
+        require(recorded[key] == current[key], 'Ownership updates cover Access policies and the identities they name; changed: ' + key)
+    before, after = ({p['id']: p for p in config['policies']} for config in (recorded, current))
+    result = {'policies': [{'before': policy_summary(before[i]) if i in before else None,
+                            'after': policy_summary(after[i]) if i in after else None}
+                           for i in sorted(before.keys() | after.keys()) if before.get(i) != after.get(i)],
+              'unchanged_policies': sum(before.get(i) == policy for i, policy in after.items()), 'references': {}}
+    for kind in sorted(current['references']):
+        before, after = ({x['id']: x for x in config['references'][kind]} for config in (recorded, current))
+        require(all(before[i] == after[i] for i in before.keys() & after.keys()), 'A referenced identity differs under the same ID')
+        result['references'][kind] = {'added': sorted(digest(after[i]) for i in after.keys() - before.keys()),
+                                      'removed': sorted(digest(before[i]) for i in before.keys() - after.keys()),
+                                      'unchanged': len(before.keys() & after.keys())}
+    return result
 
 
 def creation(config, host, name):
