@@ -1,4 +1,4 @@
-// Jenkins CI entry point: checks pull requests that target main. It deploys nothing.
+// Jenkins CI entry point: checks pull requests that target dev or main. It deploys nothing.
 pipeline {
     // The one agent of this Jenkins also runs the game's builds.
     agent { label 'battlefield-production' }
@@ -13,7 +13,12 @@ pipeline {
 
     stages {
         stage('Checkout') {
-            when { changeRequest target: 'main' }
+            when {
+                anyOf {
+                    changeRequest target: 'dev'
+                    changeRequest target: 'main'
+                }
+            }
             steps {
                 deleteDir()
                 checkout scm
@@ -28,15 +33,18 @@ pipeline {
                     git url: 'https://github.com/twhAuto/autonomous_battlefield.git', branch: 'dev', changelog: false, poll: false
                 }
                 // A file that both repositories hold belongs to this one. Without the game's copy, a check
-                // fails if a script here still depends on it.
-                sh 'git ls-files -z | (cd "${BATTLEFIELD_APPLICATION_DIR}" && xargs -0 rm -f --)'
+                // fails if a script here still depends on it. The skills submodule is a folder, which rm refuses.
+                sh 'git ls-files -z -- . ":!.agents/shared-skills" | (cd "${BATTLEFIELD_APPLICATION_DIR}" && xargs -0 rm -f --)'
             }
         }
 
         stage('Checks') {
             when {
                 beforeOptions true
-                changeRequest target: 'main'
+                anyOf {
+                    changeRequest target: 'dev'
+                    changeRequest target: 'main'
+                }
             }
             options {
                 // Shared with the game's pull requests, because either build can use every CPU.
@@ -53,7 +61,6 @@ pipeline {
                 stage('Policy, secrets and shared tools') {
                     steps {
                         sh 'python3 scripts/dev/shared-files.py check'
-                        sh 'python3 scripts/test/test-cross-review.py'
                         sh 'python3 scripts/test/test-doc-links.py'
                         sh 'python3 scripts/test/test-jenkins-jobs.py'
                         sh './scripts/ci/check-policy.sh'

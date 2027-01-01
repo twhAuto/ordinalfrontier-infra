@@ -93,6 +93,20 @@ GitHub keeps the check result, but its Jenkins link stops working.
 
 ### Pull requests of this repository
 
+Jenkins checks pull requests into `dev` and `main`. Work goes into `dev` first. It has no
+ruleset, so a branch need not be up to date to merge and the result there is advisory. Jobs
+that change production read `main`, so they use a change only after a pull request from `dev`
+to `main`. The `main` ruleset requires a passing `Jenkins` check on a branch that is up to date
+with it. After that pull request merges, bring `dev` up to date, so that the next one is not
+behind:
+
+```bash
+git fetch origin
+git switch --detach origin/dev
+git merge origin/main
+git push origin HEAD:dev
+```
+
 `ordinalfrontier-infra` stands outside the `battlefield-platform` folder, because a pull
 request can edit the `Jenkinsfile` it runs and must not reach the folder's credentials. It
 builds only branches of this repository, never forks. The builds still
@@ -401,6 +415,13 @@ delivery again. After a verified backup, the deploy keeps the newest three encry
 (`pre-migration-*.dump.age`) and deletes older ones and any plaintext
 `pre-migration-*.dump`, because each holds a full copy of the database, member
 emails included.
+
+A migration that fails is tried again until the same five-minute budget ends. Then, or when
+somebody stops the delivery, the deploy removes the Job, so that it cannot start again later.
+PostgreSQL undoes its open transaction. If the migration was waiting for a lock, its session
+may stay until it gets that lock, but commits nothing. If the log says that the Job could not be
+removed, it can still change the database:
+[remove it](incident-runbooks.md#end-a-blocking-session) before anything else.
 
 The CI role installs `age`. Generate the key pair on the operator workstation and
 keep the private key there, with the other

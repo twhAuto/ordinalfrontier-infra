@@ -4,6 +4,7 @@ The network policies and the pods that they name live in different files. Their 
 rehearsal compare the two through this module. Requires PyYAML.
 """
 import argparse
+import contextlib
 import importlib.util
 import json
 from pathlib import Path
@@ -32,10 +33,25 @@ def tunnel():
         return yaml.safe_load((Path(out) / 'tunnel.json').read_text())['items']
 
 
-def documents():
+@contextlib.contextmanager
+def staged():
+    """The manifests of both repositories in one folder, as a delivery stages them."""
     with tempfile.TemporaryDirectory() as out:
         subprocess.run(['bash', '-ec', 'project_dir="$1"; source "$1/delivery/lib/application-files.sh"; stage_manifests "$2"',
                         'stage', str(ROOT), out], check=True)
+        yield out
+
+
+def migration():
+    """The migration Job that a production delivery applies."""
+    with staged() as out:
+        job, = yaml.safe_load_all(subprocess.run(['kubectl', 'kustomize', f'{out}/environments/production/migration'],
+                                                 text=True, stdout=subprocess.PIPE, check=True).stdout)
+    return job
+
+
+def documents():
+    with staged() as out:
         # Base manifests only: overlays change storage and images, not labels or ports.
         files = [path for folder in ('services', 'infra') for path in sorted(Path(out, folder).rglob('*.yaml'))]
         found = [document for path in files for document in yaml.safe_load_all(path.read_text()) if document]

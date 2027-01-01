@@ -6,6 +6,9 @@
 # shellcheck source=delivery/lib/application-files.sh
 source "$(dirname -- "${BASH_SOURCE[0]}")/application-files.sh"
 
+# 1 while the migration Job may still run, so that cluster_deploy_cleanup removes it.
+migration_started=0
+
 cluster_deploy_kube() {
   kubectl --context "${kube_context}" "$@"
 }
@@ -533,6 +536,7 @@ cluster_deploy_migration() {
   cluster_deploy_kube delete job battlefield-migrate \
     --namespace "${namespace}" \
     --ignore-not-found
+  migration_started=1
   cluster_deploy_kube apply -k "${rollout_overlays}/migration"
 
   if ! cluster_deploy_kube wait --for=condition=complete \
@@ -542,6 +546,7 @@ cluster_deploy_migration() {
     cluster_deploy_kube logs job/battlefield-migrate --namespace "${namespace}" || true
     return 1
   fi
+  migration_started=0
 
   cluster_deploy_kube logs job/battlefield-migrate --namespace "${namespace}"
 }
@@ -906,6 +911,13 @@ cluster_deploy_cleanup() {
   if ((${#rollout_pids[@]} > 0)); then
     kill "${rollout_pids[@]}" 2>/dev/null || true
     wait "${rollout_pids[@]}" 2>/dev/null || true
+  fi
+
+  # Kubernetes would restart an unfinished migration and change the database after this delivery.
+  # operation-lock.py gives the cleanup of a stopped delivery 30 seconds.
+  if [[ "${migration_started}" == "1" ]] && ! cluster_deploy_kube delete job battlefield-migrate \
+    --namespace "${namespace}" --ignore-not-found --cascade=foreground --timeout=25s; then
+    echo "The migration Job could not be removed and may still change the database." >&2
   fi
 
   if [[ "${exit_code}" != "0" \

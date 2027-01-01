@@ -66,6 +66,15 @@ class SeedTests(unittest.TestCase):
 
 
 class PipelineTests(unittest.TestCase):
+    def test_pull_requests_into_dev_and_main_run_every_stage(self):
+        # A stage that leaves one out is skipped, and the build still passes.
+        text = (ROOT / 'Jenkinsfile').read_text()
+        conditions = re.findall(r'when \{(.*?)\n {12}\}', text, re.DOTALL)
+        self.assertEqual(len(conditions), 2)
+        for condition in conditions:
+            self.assertCountEqual(re.findall(r"changeRequest target: '(\w+)'", condition), ['dev', 'main'])
+            self.assertIn('anyOf {', condition)
+
     def test_every_pipeline_with_production_access_runs_only_in_its_platform_job(self):
         pipelines = {path.name: path.read_text() for path in (ROOT / 'services/jenkins').glob('Jenkinsfile.*')}
         self.assertEqual(set(pipelines), {Path(path).name for path in seed.COMPONENTS.values()})

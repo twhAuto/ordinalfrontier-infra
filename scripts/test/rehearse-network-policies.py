@@ -3,8 +3,9 @@
 
 Starts the production K3s version in a disposable container. Small web servers take the place of
 the real pods, with the labels and ports from the manifests, and each pod tries every port of every
-other pod, without the policies and with them. Needs Docker with privileged containers, internet
-access for two images, and PyYAML. Changes no other cluster.
+other pod, without the policies and with them. Then a stand-in for the migration Job connects to
+PostgreSQL once per start, as the migration does. Needs Docker with privileged containers,
+kubectl, internet access for two images, and PyYAML. Changes no other cluster.
 """
 import argparse
 import json
@@ -43,6 +44,15 @@ def stand_in(pod):
                 'command': ['sh', '-c', f"echo {pod['name']} >/tmp/index.html; {serve}exec sleep infinity"]}]}}
 
 
+def one_attempt(job, address):
+    """The migration Job with a command that connects to PostgreSQL once and fails if that does."""
+    job['metadata'] = {'name': 'one-attempt', 'namespace': cluster.NAMESPACE}
+    job['spec']['template']['spec'] = {
+        'restartPolicy': job['spec']['template']['spec']['restartPolicy'], 'automountServiceAccountToken': False,
+        'containers': [{'name': 'stand-in', 'image': BUSYBOX, 'command': ['nc', '-z', '-w', '1', address, '5432']}]}
+    return job
+
+
 class Cluster:
     container = None
 
@@ -68,7 +78,7 @@ class Cluster:
         for namespace in [*namespaces, 'default']:
             self.kubectl('wait', '--namespace', namespace, '--for=condition=Ready', 'pod', '--all', '--timeout=150s')
         listed = json.loads(self.kubectl('get', 'pods', '--all-namespaces', '--output=json'))['items']
-        addresses = {(item['metadata']['namespace'], item['metadata']['name']): item['status']['podIP'] for item in listed}
+        addresses = {(item['metadata']['namespace'], item['metadata']['name']): item['status'].get('podIP') for item in listed}
         return [{**pod, 'address': addresses[pod['namespace'], pod['name']]} for pod in pods]
 
     def remove(self):
@@ -129,6 +139,11 @@ def rehearse(kubernetes):
     inside = {connection for connection in after if connection[1].startswith(cluster.NAMESPACE + '/')}
     print(f'With policies: {len(inside)} connections into {cluster.NAMESPACE} work and {len(everything) - len(after)} are refused. Open:')
     print(describe(inside), end='')
+
+    database, = [pod for pod in pods if pod['name'] == 'battlefield-postgres']
+    kubernetes.kubectl('apply', '-f', '-', document=one_attempt(cluster.migration(), database['address']))
+    kubernetes.kubectl('wait', '--namespace', cluster.NAMESPACE, '--for=condition=Complete', 'job/one-attempt', '--timeout=60s')
+    print('A new pod that connects to PostgreSQL once per start gets through.')
 
 
 if __name__ == '__main__':

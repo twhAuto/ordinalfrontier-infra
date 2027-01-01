@@ -14,7 +14,7 @@ Each layer has its own folder, with its files next to the commands that use them
 | [`services/`](services/) | The services that applications there use: Jenkins and its jobs, PostgreSQL, the gateway, monitoring, logs and Langfuse | [Platform jobs](docs/operations/platform-jobs.md) |
 | [`delivery/`](delivery/) | How a release is checked, deployed, taken back and tested, and the rules an image must meet | [Deployment](docs/operations/deployment.md) |
 | [`environments/`](environments/) | What differs between production and a local cluster | [Overlays](docs/operations/deployment.md#overlays) |
-| [`scripts/`](scripts/) | The checks and review tools of this repository | [Tooling guide](docs/developer/tooling-guide.md) |
+| [`scripts/`](scripts/) | The checks of this repository | [Tooling guide](docs/developer/tooling-guide.md) |
 | [`docs/`](docs/) | Runbooks in `operations/`, and in `developer/` what each script does and how it is tested | |
 
 A separate Terraform reference for AWS is in [`foundation/aws/`](foundation/aws/README.md).
@@ -44,20 +44,27 @@ export BATTLEFIELD_APPLICATION_DIR=/path/to/autonomous_battlefield
 ./scripts/test/test-infra.sh     # servers, cluster and delivery, with stand-ins for real systems
 ./scripts/ci/check-policy.sh     # secrets, risky settings, Kubernetes schemas and policy
 python3 scripts/dev/shared-files.py check   # copies from wh-dev-tools
-python3 scripts/test/test-cross-review.py
 python3 scripts/test/test-doc-links.py      # links between the docs here
 python3 scripts/test/test-jenkins-jobs.py
 ```
 
 [`Jenkinsfile`](Jenkinsfile) runs the same checks for a
-[pull request into `main`](docs/operations/jenkins.md#pull-requests-of-this-repository).
+[pull request into `dev` or `main`](docs/operations/jenkins.md#pull-requests-of-this-repository).
 
 ## Contributing
 
-Agents follow [AGENTS.md](AGENTS.md). The rules, skills and review tools that all
-OrdinalFrontier repositories share come from
-[wh-dev-tools](https://github.com/twhAuto/wh-dev-tools). The project does not accept outside
-contributions.
+Agents follow [AGENTS.md](AGENTS.md). The rules that all OrdinalFrontier repositories share
+come from [wh-dev-tools](https://github.com/twhAuto/wh-dev-tools). The shared skills, including
+cross-review, come from [wh-agent-skills](https://github.com/twhAuto/wh-agent-skills), a
+submodule in `.agents/shared-skills`. A normal clone does not fetch it, and the checks do not
+need it. Run these once in a clone, so that it and its new worktrees have the skills:
+
+```bash
+git submodule update --init .agents/shared-skills
+python3 .agents/shared-skills/skills.py setup
+```
+
+The project does not accept outside contributions.
 
 ## Licence
 

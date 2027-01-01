@@ -6,8 +6,10 @@ this repository only.
 
 ## Branches and pull requests
 
-- `main` is the integration branch. Create every work branch from a freshly fetched
-  `origin/main` and open its pull request with `--base main`.
+- `dev` is the integration branch. Create every work branch from a freshly fetched
+  `origin/dev` and open its pull request with `--base dev`.
+- [Moving `dev` to `main`](docs/operations/jenkins.md#pull-requests-of-this-repository) is a
+  separate pull request. Open one only when the user asks for it.
 - Production is managed from this repository. A merge into `main` starts nothing, but the
   next delivery or platform job uses it. Every production action, including plans and
   read-only checks, needs the user's approval.
@@ -37,21 +39,33 @@ This section is the same in every repository. Change it in
 
 ### Tickets
 
-Notion is the source of truth for task status. The workspace is private: find the
-**Autonomous Battlefield** project page and its **Autonomous Battlefield Backlog**
-database by those exact titles with Notion search. All OrdinalFrontier repositories use
-this backlog. Do not copy it into `README.md`. If Notion MCP is unavailable, continue safe
-repository work and report that statuses could not be synchronized.
+Notion is the source of truth for task status. A ticket lives in the backlog of the
+repository that its pull request changes:
+
+| Repository | Project page | Backlog database | Ticket ID |
+| --- | --- | --- | --- |
+| `autonomous_battlefield`, `ordinalfrontier-infra` | **Autonomous Battlefield** | **Autonomous Battlefield Backlog** | `AB-NN` |
+| `wh-dev-tools`, `wh-agent-skills` | **Agent Hub** | **Agent Hub Backlog** | `AH-NN` |
+
+The workspace is private: find the page and database by those exact titles with Notion
+search. Work that spans both backlogs has a ticket in each, and each links the other under
+References; Depends On is only for a ticket that must finish first. Do not copy a backlog
+into `README.md`. If Notion MCP is unavailable, continue safe repository work and report
+that statuses could not be synchronized.
 
 Every repository change by any agent (Claude, Codex, or another) must be linked to
 a Notion ticket. Before the first edit, follow the
-[link-ticket skill](.agents/skills/link-ticket/SKILL.md): find the matching ticket
-or create one, and carry its `AB-NN` ID in the branch name, every commit subject,
-the PR title and the PR Motivation. Never invent an ID; only the user can waive the
-requirement for a specific change.
+[link-ticket skill](https://github.com/twhAuto/wh-agent-skills/blob/main/link-ticket/SKILL.md):
+find the matching ticket or create one, and carry its ID in the branch name, every commit
+subject, the PR title and the PR Motivation. Never invent an ID; only the user can waive
+the requirement for a specific change.
 
 Workflow skills live in `.agents/skills/` (linked from `.claude/skills/`). Use the
-matching skill for each task.
+matching skill for each task. The shared ones come from
+[wh-agent-skills](https://github.com/twhAuto/wh-agent-skills), a submodule in
+`.agents/shared-skills`: change them there. Follow the version in `.agents/skills/`; the links
+in this file open the newest one. If the skills are missing, run
+`git submodule update --init .agents/shared-skills`.
 
 ### Branches and pull requests
 
@@ -69,7 +83,8 @@ matching skill for each task.
 
 Docs describe the system as it is now, for someone new to the project. They are
 not a change log: commits, PR descriptions and Notion tickets record what changed
-and why. Follow the [write-project-docs skill](.agents/skills/write-project-docs/SKILL.md)
+and why. Follow the
+[write-project-docs skill](https://github.com/twhAuto/wh-agent-skills/blob/main/write-project-docs/SKILL.md)
 for every doc edit.
 
 - **Current state only.** No ticket IDs, PR numbers, before/after measurements, or
@@ -103,10 +118,10 @@ the working tree.
 ### Cross-review between Codex and Claude
 
 Meaningful agent-authored PRs get one full review from the other agent through the
-raise-pr skill and `scripts/review/cross-review.py --pr NUMBER`, then at most one
-focused follow-up. Agents may post advisory review and author-response comments on
-PRs; the [cross-review guide](docs/developer/cross-review.md) defines the procedure,
-comment format and limits.
+raise-pr and cross-review skills, then at most one focused follow-up. Agents may post
+advisory review and author-response comments on PRs; the
+[cross-review guide](https://github.com/twhAuto/wh-agent-skills/blob/main/cross-review/guide.md)
+defines the procedure, comment format and limits.
 
 - Batch changes before review. Ask the user before any extra round; never set
   `--allow-extra-round` automatically, omit `--pr`, delete comments, or retry
