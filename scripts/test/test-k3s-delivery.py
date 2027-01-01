@@ -131,6 +131,9 @@ elif 'wait' in args and 'job/battlefield-migrate' in args:
     import time
     time.sleep(float(os.environ.get('MIGRATION_RUNS','0')))
     sys.exit(int(os.environ.get('MIGRATION_EXIT','0')))
+elif 'get deployment battlefield-tunnel' in text:
+    if os.environ.get('TUNNEL_UNREADABLE'): sys.exit(1)
+    print(os.environ.get('TUNNEL_REPLICAS',''),end='')
 elif 'create secret' in text: print('{}')
 elif 'config view' in text: print('synthetic-kubeconfig')
 elif 'get pvc' in text: print('{"items":[]}')
@@ -211,6 +214,23 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
         self.assertIn(FRONTEND,(self.directory/'application.yaml').read_text())
         self.assertTrue(any('pg_dump' in ' '.join(c) for c in self.calls))
         self.assertTrue(any('pg_restore' in ' '.join(c) for c in self.calls))
+
+    def test_a_delivery_updates_only_a_running_tunnel(self):
+        tunnel='12345678-1234-1234-1234-123456789012'
+        credentials=self.directory/'tunnel-credentials.json'
+        credentials.write_text(json.dumps({'TunnelID':tunnel,'TunnelSecret':'synthetic','AccountTag':'account'}))
+        credentials.chmod(0o600)
+        with self.profile.open('a') as stream:
+            stream.write(f'BF_TUNNEL_ID={tunnel}\nBF_TUNNEL_IMAGE=cloudflare/cloudflared@sha256:{"b"*64}\nBF_TUNNEL_CREDENTIALS_FILE={credentials.name}\n')
+        update=['network-policies.json','-','tunnel.json']
+        for replicas,options,expected in (('2',['--if-running'],update),('0',['--if-running'],[]),('',['--if-running'],[]),('0',[],update)):
+            with self.subTest(replicas=replicas,options=options):
+                self.run_script('deploy-tunnel.sh',*options,TUNNEL_REPLICAS=replicas)
+                self.assertEqual([Path(c[c.index('-f')+1]).name for c in self.calls if 'apply' in c],expected)
+        for options,settings in ((['--if-running'],{'TUNNEL_UNREADABLE':'1'}),(['--other'],{})):
+            with self.subTest(options=options,settings=settings):
+                self.run_script('deploy-tunnel.sh',*options,ok=False,**settings)
+                self.assertFalse([c for c in self.calls if 'apply' in c])
 
     def test_production_delivery_never_touches_monitoring(self):
         monitoring=('observability','logging','kibana','elasticsearch','grafana','prometheus','tempo','collector','fluent')

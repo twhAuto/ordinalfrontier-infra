@@ -137,10 +137,10 @@ the registered host; see [production setup](deployment.md#production-setup) for 
    and CLI availability false until each is intentionally enabled and verified.
 4. Run `./delivery/scripts/prepare-limited-production.sh`, then start the
    [delivery job](jenkins.md#production-delivery). Configuration changes need no database reset.
-5. To activate or update the tunnel, run `./delivery/scripts/deploy-tunnel.sh`. It
+5. To activate the tunnel, run `./delivery/scripts/deploy-tunnel.sh`. It
    renders manifests in private temporary storage and applies the tunnel Secret and
    resources. Configuration and credential checksums roll the connector only when
-   its inputs change.
+   its inputs change. Every delivery repeats this while the tunnel is running.
 
 ## Tunnel operations
 
@@ -151,9 +151,10 @@ kubectl -n battlefield scale deployment/battlefield-tunnel --replicas=2
 kubectl -n battlefield scale deployment/battlefield-tunnel --replicas=0
 ```
 
-After stopping all connectors, check that the public hostname is unavailable;
-Access and DNS must never fall back to a direct origin. When startup fails, inspect
-connector readiness and logs privately without printing credentials.
+A delivery does not start stopped connectors. After stopping all of them, check that the
+public hostname is unavailable; Access and DNS must never fall back to a direct origin.
+When startup fails, inspect connector readiness and logs privately without printing
+credentials.
 
 The **Public tunnel requests** panel of the
 [Kubernetes Workloads dashboard](observability.md#storage-and-access-by-environment)
@@ -239,8 +240,8 @@ To enable guests:
 
    Both are set together and must differ from the game's audience and origin.
 4. Run `./delivery/scripts/prepare-limited-production.sh`, then the
-   [delivery job](jenkins.md#production-delivery), then `./delivery/scripts/deploy-tunnel.sh`, which
-   renders the guest hostname's routes with the guest audience.
+   [delivery job](jenkins.md#production-delivery). It adds the guest hostname's routes with
+   the guest audience to the running tunnel.
 5. Verify from a private window: any email can sign in at the guest hostname with a
    code and sees the **Guest access · View only** banner; a request that changes
    anything, such as `POST /v1/battles`, returns `403`; signing in at the game's
