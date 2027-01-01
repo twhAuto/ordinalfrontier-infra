@@ -48,6 +48,22 @@ else
   changes="$(merges "${revision}" "${current_revision}")"
 fi
 
+task_protocol() {
+  git -C "${application_dir}" show "$1:${application_task_protocol}" 2>/dev/null | sed -nE 's/^const ProtocolVersion = ([0-9]+)$/\1/p' || true
+}
+
+# The CLI worker moves to a release only after the delivery, and until then the gateway of
+# another protocol refuses it.
+current_protocol="$(task_protocol "${current_revision}")"
+protocol="$(task_protocol "${revision}")"
+if [[ -z "${current_protocol}" || -z "${protocol}" ]]; then
+  worker="The task protocol of the CLI worker could not be compared, because \`${application_task_protocol}\` does not state it in both releases. If it changed, run \`battlefield-platform/cli\` with \`apply\` right after the delivery."
+elif [[ "${current_protocol}" != "${protocol}" ]]; then
+  worker="**This stops the CLI worker.** The task protocol changes from ${current_protocol} to ${protocol}, and the AI gateway refuses a worker of another one. Run \`battlefield-platform/cli\` with \`apply\` right after the delivery. Until then, CLI models answer nothing, and the delivery ends as unstable."
+else
+  worker="The CLI worker keeps working during the change: the task protocol stays at ${protocol}."
+fi
+
 index="$(mktemp -d)"
 trap 'rm -rf -- "${index}"' EXIT
 export GIT_INDEX_FILE="${index}/index"
@@ -59,6 +75,8 @@ commit="$(git commit-tree "$(git write-tree)" -p origin/release -m "${title}")"
 branch="pin/${revision:0:12}-$(date -u +%Y%m%d%H%M%S)"
 git push --quiet origin "${commit}:refs/heads/${branch}"
 gh pr create --base release --head "${branch}" --title "${title}" --body "Merging this deploys \`${revision}\` to production; the pin was \`${current_revision}\`.
+
+${worker}
 
 ${summary}
 

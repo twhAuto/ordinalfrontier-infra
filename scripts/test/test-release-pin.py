@@ -179,6 +179,30 @@ class ReleasePinTests(unittest.TestCase):
                 shutil.rmtree(self.tmp / 'work')
                 self.git('remote', 'remove', 'origin')
 
+    def test_the_pull_request_says_whether_the_cli_worker_must_follow(self):
+        contract = self.application / 'backend/internal/platform/agents/contract.go'
+        contract.parent.mkdir(parents=True)
+        revisions = {}
+        for version in (2, 3):
+            contract.write_text(f'package agents\n\n// ProtocolVersion is stated here.\nconst ProtocolVersion = {version}\n')
+            revisions[version] = self.commit(f'Protocol {version}')
+        revisions['also 3'] = self.commit('Something else')
+        self.git('push', '--quiet', 'origin', 'main', cwd=self.application)
+        for pinned, target, expected in ((revisions[2], revisions[3], 'The task protocol changes from 2 to 3'),
+                                         (revisions[3], revisions[2], 'The task protocol changes from 3 to 2'),
+                                         (revisions[3], revisions['also 3'], 'the task protocol stays at 3'),
+                                         (self.first, revisions[2], 'could not be compared')):
+            with self.subTest(expected=expected):
+                remote = self.remote(pinned)
+                result, calls = self.pin(target)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                body = json.loads(calls[0])[-1]
+                self.assertIn(expected, body)
+                self.assertEqual('`battlefield-platform/cli` with `apply`' in body, 'stays' not in expected)
+                shutil.rmtree(remote)
+                shutil.rmtree(self.tmp / 'work')
+                self.git('remote', 'remove', 'origin')
+
     def test_nothing_is_opened_for_the_same_or_an_unknown_release(self):
         remote = self.remote(self.first)
         result, calls = self.pin(self.first, EARLIER)

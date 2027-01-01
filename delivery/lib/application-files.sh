@@ -24,6 +24,9 @@ application_manifests=(
 application_load_scenario=backend/test/performance/k6-smoke.js
 application_scan_reads=(/v1/scenarios=scenarios)
 
+# Where the application states the version of what its AI gateway and the CLI worker say to each other.
+application_task_protocol=backend/internal/platform/agents/contract.go
+
 # Copy the manifests of infra and of the application into one tree, each at its own path, so that
 # they find each other. A checkout may hold private environment files, which are left out.
 stage_manifests() {
