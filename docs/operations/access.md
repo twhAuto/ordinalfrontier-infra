@@ -143,8 +143,9 @@ the registered host; see [production setup](deployment.md#production-setup) for 
    its inputs change.
 
 While the tunnel is running, every [delivery](jenkins.md#production-delivery) updates its
-Secret, configuration and connectors in the same way. It keeps the number of connectors,
-and fails before the application rollout if that number changes during the update.
+Secret, configuration and connectors in the same way. It keeps the wanted number of
+connectors, and fails if that number has changed by the time it updates them. To stop
+the tunnel for certain, scale it to zero as described below; a delivery does not undo that.
 
 ## Tunnel operations
 
