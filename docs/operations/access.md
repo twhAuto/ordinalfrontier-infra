@@ -122,6 +122,15 @@ After stopping all connectors, check that the public hostname is unavailable;
 Access and DNS must never fall back to a direct origin. When startup fails, inspect
 connector readiness and logs privately without printing credentials.
 
+The **Public tunnel requests** panel of the
+[Kubernetes Workloads dashboard](observability.md#storage-and-access-by-environment)
+shows the average rate of requests through the tunnel over five minutes, including
+requests that never reach the API. A few requests, such as the first after a connector
+starts, can be missing. The line *refused, failed or cancelled* stands for requests
+without an answer from the application: Access validation refused them, the application
+could not be reached, or the visitor left first. The connectors' readiness shows whether
+they are connected to Cloudflare.
+
 For a tunnel credential incident, stop the connectors, rotate or replace the tunnel
 credentials through Cloudflare's supported flow, update only the tunnel Secret
 from the new private credentials file, and restart the deployment. Then revoke the
