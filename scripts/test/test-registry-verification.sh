@@ -34,8 +34,9 @@ def key_file(args):
 with open(os.environ['TEST_CALLS'], 'a') as log:
     log.write(json.dumps(args) + '\\n')
 if 'verify' in args:
-    if os.environ.get('TEST_SIGNATURE_FAILURE') == '1' or os.environ.get('TEST_KEY', '') not in open(key_file(args)).read():
-        sys.exit('no matching signatures')
+    if os.environ.get('TEST_SIGNATURE_FAILURE') == '1' or os.environ.get('TEST_KEY', '') not in open(key_file(args)).read() \
+            or os.environ.get('TEST_UNSIGNED') == args[-1]:
+        sys.exit(f'no matching signatures: {args[-1]}')
     legacy = '--new-bundle-format=false' in args
     revision = os.environ.get('TEST_REVISION', 'b' * 40)
     if legacy and '--annotations' in args:
@@ -68,7 +69,9 @@ else:
         result = subprocess.run(['bash', str(project / script), *args],
                                 env=env | settings, capture_output=True, text=True)
         assert (result.returncode == 0) == success, (result.stdout, result.stderr)
-        assert ('no matching signatures' in result.stderr) <= (not success), 'a key that does not fit is no error while another one fits'
+        if success:
+            assert 'no matching signatures' not in result.stderr, 'a key that does not fit is no error while another one fits'
+        run.messages = result.stderr
         return [json.loads(line) for line in log.read_text().splitlines()]
 
     verify = 'delivery/scripts/verify-registry-images.sh'
@@ -103,6 +106,8 @@ else:
         used = {call[call.index('--key') + 1] for call in calls if 'verify-attestation' in call}
         assert used == {f'/verification-key/{tries}.pub'}, 'the attestations must come from the key of the signature'
     run(verify, (backend,), success=False, COSIGN_PUBLIC_KEY_FILE=str(both), TEST_KEY='unknown')
+    run(verify, (backend, frontend), success=False, COSIGN_PUBLIC_KEY_FILE=str(both), TEST_KEY='present', TEST_UNSIGNED=frontend)
+    assert frontend in run.messages and backend not in run.messages, 'only the refused image is named'
     for text in ('', 'no key'):
         both.write_text(text)
         assert not run(verify, (backend,), success=False, COSIGN_PUBLIC_KEY_FILE=str(both))

@@ -159,7 +159,7 @@ class SignedImages:
     def reference(self, digest):
         return f'{self.address}/{REPOSITORY}@{digest}'
 
-    def publish(self, digest, layout, signer, attester='trusted'):
+    def publish(self, digest, layout, signer, attester):
         """Attest an image with the key of `attester`, and sign it with the key of `signer`, if any."""
         options = (*layout, '--use-signing-config=false', '--rekor-url', self.log, '--yes', '--key')
         reference = self.reference(digest)
@@ -210,13 +210,14 @@ class SignedImages:
 
     def prepare(self):
         """Publish a good image for each trusted key, and bad ones with a single fault each; returns their digests."""
-        signers = {'accepted': 'trusted', 'unsigned': None, 'other-key': 'other', 'attestation-missing': 'trusted', 'attestation-changed': 'trusted',
-                   'attestation-of-another-image': 'trusted'}
-        images = {name: self.push_image(name) for name in (*signers, 'accepted-next-key')}
+        # For each image: the key that signs it, and the key that attests it.
+        owners = {'accepted': ('trusted', 'trusted'), 'accepted-next-key': ('next', 'next'), 'mixed-keys': ('next', 'trusted'), 'unsigned': (None, 'trusted'),
+                  'other-key': ('other', 'trusted'), 'attestation-missing': ('trusted', 'trusted'), 'attestation-changed': ('trusted', 'trusted'),
+                  'attestation-of-another-image': ('trusted', 'trusted')}
+        images = {name: self.push_image(name) for name in owners}
         with ThreadPoolExecutor() as pool:
             # The two layouts of one image are separate entries in the registry, so they do not overwrite each other.
-            for published in [pool.submit(self.publish, images[name], layout, signer) for name, signer in signers.items() for layout in LAYOUTS] + [
-                    pool.submit(self.publish, images['accepted-next-key'], layout, 'next', 'next') for layout in LAYOUTS]:
+            for published in [pool.submit(self.publish, images[name], layout, *keys) for name, keys in owners.items() for layout in LAYOUTS]:
                 published.result()
 
         def unchanged(payload):

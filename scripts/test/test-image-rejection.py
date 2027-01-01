@@ -33,6 +33,7 @@ exec %s "${arguments[@]}"
 CASES = {
     'unsigned image': ('unsigned', REVISION, 'no signatures found'),
     'signed with another key': ('other-key', REVISION, 'no matching signatures: invalid signature'),
+    'signed and attested with two trusted keys': ('mixed-keys', REVISION, 'none of the attestations matched the predicate type: cyclonedx, found: https://sigstore.dev/cosign/sign/v1'),
     'tag instead of a digest': ('tag', REVISION, 'Invalid backend digest reference.'),
     'signed for another commit': ('accepted', OTHER_REVISION, 'no matching signatures: missing or incorrect annotation'),
     'attestation missing': ('attestation-missing', REVISION, 'none of the attestations matched the predicate type: cyclonedx'),

@@ -119,7 +119,9 @@ BF_KUBECONFIG={self.kubeconfig}
         report, by_tag = [], f'{images.address}/{REPOSITORY}:'
         pinned = by_tag + 'accepted@' + digests['accepted']
         good = {'good image': (images.reference(digests['accepted']),) * 2, 'tag of a good image': (by_tag + 'accepted', pinned),
-                'good image of the next key': (images.reference(digests['accepted-next-key']),) * 2}
+                'good image of the next key': (images.reference(digests['accepted-next-key']),) * 2,
+                # The policy asks for one trusted key per piece of evidence. Only the delivery check wants the same key for all.
+                'signed and attested with two trusted keys': (images.reference(digests['mixed-keys']),) * 2}
         for number, (case, (image, expected)) in enumerate(good.items()):
             admitted, refusal = self.create_pod(f'good-{number}', image)
             report.append({'kyverno': version, 'case': case, 'expected': f'admitted as {expected}', 'admitted_as': admitted,

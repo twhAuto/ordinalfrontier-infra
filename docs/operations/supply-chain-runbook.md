@@ -74,10 +74,12 @@ The game pins [the images it builds from and its own tools](https://github.com/t
 
 ## Signing-key rotation
 
-The credential `battlefield-cosign-public-key` can hold several public keys in one file. The
-delivery and the admission policy accept an image when all its evidence comes from one of them,
-so releases of the present and the next key both stay deployable during the change. A `main`
-build of the game reads only the first key in the file, which must belong to its signing key.
+The credential `battlefield-cosign-public-key` can hold several public keys in one file, so that
+releases of the present and the next key both stay deployable during the change. The delivery
+check accepts an image when its signature and all its attestations come from the same one of
+these keys. The admission policy checks each of them on its own, and also accepts a mix of the
+trusted keys. A `main` build of the game reads only the first key in the file, which must belong
+to its signing key.
 
 1. Open a reviewed security ticket. Record the SHA-256 checksum of the present public key file.
 2. On an administrator's machine, run `cosign generate-key-pair` with a new password. Keep
@@ -90,7 +92,8 @@ build of the game reads only the first key in the file, which must belong to its
 5. Run a `main` build of the game. The newest release does not fit the first key, so the build
    makes both images again and signs them and the new release file with the new key.
 6. [Deliver that release](jenkins.md#release-pin). The delivery gives both keys to the admission
-   policy before it replaces a Pod, so the earlier release can still be restored.
+   policy before it replaces a Pod, so the keys do not prevent a [rollback](jenkins.md#rollback).
+   A release with a new database migration still does.
 7. Replace the same three values in the sealed
    [installation inputs](ci-bootstrap.md#clean-installation-inputs), from which a new Jenkins
    gets its credentials.
@@ -113,6 +116,7 @@ anything, and the Kyverno policy checks it again when the cluster creates a Pod:
 | Unsigned, or signed with another key | Refused | Refused |
 | An attestation is missing, changed, or belongs to another image | Refused | Refused |
 | Named by a tag | Refused | Checked like a digest, and the Pod gets the digest that the tag had at that moment |
+| Signed with one trusted key and attested with another, during a key rotation | Refused | Accepted |
 | Signed for another commit than the release names | Refused | Not compared: the policy does not know the expected commit |
 
 The two checks read different copies of the attestations, which

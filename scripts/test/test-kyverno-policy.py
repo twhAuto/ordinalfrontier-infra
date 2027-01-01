@@ -93,12 +93,13 @@ class KyvernoPolicyTests(unittest.TestCase):
                 self.assertNotIn('__', text)
 
     def test_one_of_two_keys_is_enough(self):
-        # Kyverno asks for a signature of every key in the list unless the list has a count.
-        self.key.write_text(PUBLIC_KEY * 2)
+        # Kyverno asks for every entry of a list unless the list has a count, and may read only the first key of an entry.
+        self.key.write_text(PUBLIC_KEY + '\n' + PUBLIC_KEY.replace('fixture', 'second'))
         self.apply()
         text = self.policy.read_text()
-        self.assertEqual(text.count('-----BEGIN PUBLIC KEY-----'), 8)
-        self.assertEqual(len(re.findall(r'^ *- count: 1\n *entries:\n *- keys:$', text, re.M)), 4)
+        entry = r' *- keys:\n *publicKeys: \|-\n *-----BEGIN PUBLIC KEY-----\n *%s\n *-----END PUBLIC KEY-----\n'
+        self.assertEqual(len(re.findall(r'^ *- count: 1\n *entries:\n' + entry % 'fixture' + entry % 'second', text, re.M)), 4)
+        self.assertEqual(len(re.findall(r'^ *- keys:$', text, re.M)), 8)
 
     def test_policy_keeps_the_repository_of_a_running_image(self):
         self.apply(REGISTRY_NAMESPACE='ghcr.io/new', POLICY_BACKEND_IMAGE_REF='ghcr.io/old/backend@sha256:' + 'b' * 64,

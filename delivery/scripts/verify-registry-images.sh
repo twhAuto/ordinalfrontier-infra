@@ -74,6 +74,7 @@ verify_ref() {
     return 1
   fi
   # Messages of a key that does not fit are shown only if no key fits.
+  : >"${key_dir}/failures"
   for key in "${key_dir}"/*.pub; do
     if verify_evidence "${component}" "${reference}" "${expected_revision}" "$(basename -- "${key}")" 2>"${key_dir}/messages"; then
       cat -- "${key_dir}/messages" >&2
