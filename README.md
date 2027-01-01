@@ -50,7 +50,7 @@ python3 scripts/test/test-jenkins-jobs.py
 ```
 
 [`Jenkinsfile`](Jenkinsfile) runs the same checks for a
-[pull request into `main`](docs/operations/jenkins.md#pull-requests-of-this-repository).
+[pull request into `dev` or `main`](docs/operations/jenkins.md#pull-requests-of-this-repository).
 
 ## Contributing
 

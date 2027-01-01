@@ -6,8 +6,10 @@ this repository only.
 
 ## Branches and pull requests
 
-- `main` is the integration branch. Create every work branch from a freshly fetched
-  `origin/main` and open its pull request with `--base main`.
+- `dev` is the integration branch. Create every work branch from a freshly fetched
+  `origin/dev` and open its pull request with `--base dev`.
+- [Moving `dev` to `main`](docs/operations/jenkins.md#pull-requests-of-this-repository) is a
+  separate pull request. Open one only when the user asks for it.
 - Production is managed from this repository. A merge into `main` starts nothing, but the
   next delivery or platform job uses it. Every production action, including plans and
   read-only checks, needs the user's approval.
