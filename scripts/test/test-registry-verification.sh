@@ -28,11 +28,15 @@ with tempfile.TemporaryDirectory(prefix='battlefield-verification-') as director
     docker.write_text('''#!/usr/bin/env python3
 import json, os, sys
 args = sys.argv[1:]
+def key_file(args):
+    mounted = next(part for part in args if part.endswith(':/verification-key:ro')).removesuffix(':/verification-key:ro')
+    return args[args.index('--key') + 1].replace('/verification-key', mounted)
 with open(os.environ['TEST_CALLS'], 'a') as log:
     log.write(json.dumps(args) + '\\n')
 if 'verify' in args:
-    if os.environ.get('TEST_SIGNATURE_FAILURE') == '1':
-        sys.exit(1)
+    if os.environ.get('TEST_SIGNATURE_FAILURE') == '1' or os.environ.get('TEST_KEY', '') not in open(key_file(args)).read() \
+            or os.environ.get('TEST_UNSIGNED') == args[-1]:
+        sys.exit(f'no matching signatures: {args[-1]}')
     legacy = '--new-bundle-format=false' in args
     revision = os.environ.get('TEST_REVISION', 'b' * 40)
     if legacy and '--annotations' in args:
@@ -50,7 +54,11 @@ else:
 ''')
     docker.chmod(0o755)
     key = tmp / 'key.pem'
-    key.write_text('fixture public key')
+
+    def public_key(name):
+        return f'-----BEGIN PUBLIC KEY-----\n{name}\n-----END PUBLIC KEY-----\n'
+
+    key.write_text(public_key('present'))
     log = tmp / 'calls'
     env = {k: v for k, v in os.environ.items() if not k.startswith(('TEST_', 'BACKEND_', 'FRONTEND_', 'VERIFY_'))}
     env.update(PATH=str(bins) + ':' + os.environ['PATH'], TEST_CALLS=str(log),
@@ -61,6 +69,9 @@ else:
         result = subprocess.run(['bash', str(project / script), *args],
                                 env=env | settings, capture_output=True, text=True)
         assert (result.returncode == 0) == success, (result.stdout, result.stderr)
+        if success:
+            assert 'no matching signatures' not in result.stderr, 'a key that does not fit is no error while another one fits'
+        run.messages = result.stderr
         return [json.loads(line) for line in log.read_text().splitlines()]
 
     verify = 'delivery/scripts/verify-registry-images.sh'
@@ -85,6 +96,21 @@ else:
     assert not run(verify, (backend,), success=False, BACKEND_IMAGE_REVISION='short')
     run(verify, (backend,), success=False, TEST_ATTESTATION_FAILURE='1')
     assert not run(verify, ('ghcr.io/test/backend:latest',), success=False)
+
+    # While the signing key is replaced, the file holds the next key and the present one.
+    both = tmp / 'both.pem'
+    both.write_text(public_key('next') + public_key('present'))
+    for fits, tries in (('next', 1), ('present', 2)):
+        calls = run(verify, (backend, frontend), COSIGN_PUBLIC_KEY_FILE=str(both), TEST_KEY=fits)
+        assert len([call for call in calls if 'verify' in call]) == 2 * tries
+        used = {call[call.index('--key') + 1] for call in calls if 'verify-attestation' in call}
+        assert used == {f'/verification-key/{tries}.pub'}, 'the attestations must come from the key of the signature'
+    run(verify, (backend,), success=False, COSIGN_PUBLIC_KEY_FILE=str(both), TEST_KEY='unknown')
+    run(verify, (backend, frontend), success=False, COSIGN_PUBLIC_KEY_FILE=str(both), TEST_KEY='present', TEST_UNSIGNED=frontend)
+    assert frontend in run.messages and backend not in run.messages, 'only the refused image is named'
+    for text in ('', 'no key'):
+        both.write_text(text)
+        assert not run(verify, (backend,), success=False, COSIGN_PUBLIC_KEY_FILE=str(both))
 
     print('Registry revision verification checks passed.')
 PY

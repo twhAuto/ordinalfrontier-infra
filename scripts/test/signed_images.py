@@ -57,7 +57,7 @@ class SignedImages:
     def __init__(self, directory):
         self.directory, self.containers = Path(directory), []
         self.password = secrets.token_hex(16)
-        for name in ('docker', 'keys/trusted', 'keys/other', 'predicates', 'trust', 'bin'):
+        for name in ('docker', 'keys/trusted', 'keys/next', 'keys/other', 'predicates', 'trust', 'bin'):
             (self.directory / name).mkdir(parents=True)
         # An empty configuration, so that no login of this machine reaches a container.
         (self.directory / 'docker/config.json').write_text('{}\n')
@@ -119,8 +119,10 @@ class SignedImages:
         for number, (_, predicate) in enumerate(PREDICATES.values()):
             (self.directory / f'predicates/{number}.json').write_bytes(encode(predicate))
         with ThreadPoolExecutor() as pool:
-            list(pool.map(lambda owner: self.cosign('generate-key-pair', '--output-key-prefix', f'/work/keys/{owner}/cosign'), ('trusted', 'other')))
-        self.public_key = self.directory / 'keys/trusted/cosign.pub'
+            list(pool.map(lambda owner: self.cosign('generate-key-pair', '--output-key-prefix', f'/work/keys/{owner}/cosign'), ('trusted', 'next', 'other')))
+        # Two keys are trusted, as while the signing key is replaced: the next one comes first.
+        self.public_key = self.directory / 'keys/cosign.pub'
+        self.public_key.write_text(''.join((self.directory / f'keys/{owner}/cosign.pub').read_text() for owner in ('next', 'trusted')))
 
     def cosign(self, *arguments):
         return run('docker', 'run', '--rm', '--user', f'{os.getuid()}:{os.getgid()}', '--env', 'HOME=/tmp', '--env', 'COSIGN_PASSWORD',
@@ -157,12 +159,12 @@ class SignedImages:
     def reference(self, digest):
         return f'{self.address}/{REPOSITORY}@{digest}'
 
-    def publish(self, digest, layout, signer='trusted'):
-        """Attest an image with the trusted key, and sign it with the key of `signer`, if any."""
+    def publish(self, digest, layout, signer, attester):
+        """Attest an image with the key of `attester`, and sign it with the key of `signer`, if any."""
         options = (*layout, '--use-signing-config=false', '--rekor-url', self.log, '--yes', '--key')
         reference = self.reference(digest)
         for number, (kind, _) in enumerate(PREDICATES.values()):
-            self.cosign('attest', *options, '/work/keys/trusted/cosign.key', '--type', kind, '--predicate', f'/work/predicates/{number}.json', reference)
+            self.cosign('attest', *options, f'/work/keys/{attester}/cosign.key', '--type', kind, '--predicate', f'/work/predicates/{number}.json', reference)
         if signer:
             self.cosign('sign', *options, f'/work/keys/{signer}/cosign.key', '--annotations', f'revision={REVISION}', reference)
 
@@ -207,13 +209,15 @@ class SignedImages:
             raise RuntimeError(f'Expected {kind} in both layouts, found {found}')
 
     def prepare(self):
-        """Publish a good image, and bad ones with a single fault each; returns their digests."""
-        signers = {'accepted': 'trusted', 'unsigned': None, 'other-key': 'other', 'attestation-missing': 'trusted', 'attestation-changed': 'trusted',
-                   'attestation-of-another-image': 'trusted'}
-        images = {name: self.push_image(name) for name in signers}
+        """Publish a good image for each trusted key, and bad ones with a single fault each; returns their digests."""
+        # For each image: the key that signs it, and the key that attests it.
+        owners = {'accepted': ('trusted', 'trusted'), 'accepted-next-key': ('next', 'next'), 'mixed-keys': ('next', 'trusted'), 'unsigned': (None, 'trusted'),
+                  'other-key': ('other', 'trusted'), 'attestation-missing': ('trusted', 'trusted'), 'attestation-changed': ('trusted', 'trusted'),
+                  'attestation-of-another-image': ('trusted', 'trusted')}
+        images = {name: self.push_image(name) for name in owners}
         with ThreadPoolExecutor() as pool:
             # The two layouts of one image are separate entries in the registry, so they do not overwrite each other.
-            for published in [pool.submit(self.publish, images[name], layout, signer) for name, signer in signers.items() for layout in LAYOUTS]:
+            for published in [pool.submit(self.publish, images[name], layout, *keys) for name, keys in owners.items() for layout in LAYOUTS]:
                 published.result()
 
         def unchanged(payload):

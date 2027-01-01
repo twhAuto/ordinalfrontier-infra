@@ -22,7 +22,7 @@ runtime_dir="$(mktemp -d "${TMPDIR:-/tmp}/battlefield-kyverno.XXXXXX")"
 policy="${runtime_dir}/verify-images.yaml"
 trap 'rm -rf -- "${runtime_dir}"' EXIT INT TERM
 
-if [[ ! -s "${public_key}" ]]; then
+if [[ ! -s "${public_key}" ]] || ! grep -q '^-----BEGIN PUBLIC KEY-----' "${public_key}"; then
   echo "Cosign public key is missing or empty." >&2
   exit 1
 fi
@@ -31,11 +31,24 @@ if [[ ! -s "${docker_config_file}" ]]; then
   exit 1
 fi
 
+# Each `- keys:` entry of the template is repeated for every key in the file.
 awk -v key_file="${public_key}" -v backend="${policy_backend}" -v frontend="${policy_frontend}" '
+  BEGIN {
+    while ((getline line < key_file) > 0) {
+      if (line ~ /^-----BEGIN PUBLIC KEY-----/) { inside = 1; keys++ }
+      if (inside) key[keys, ++size[keys]] = line
+      if (line ~ /^-----END PUBLIC KEY-----/) inside = 0
+    }
+  }
+  /^ *- keys:$/ { entry = $0; next }
+  entry && !/__COSIGN_PUBLIC_KEY__/ { entry = entry "\n" $0; next }
   /__COSIGN_PUBLIC_KEY__/ {
     prefix = substr($0, 1, index($0, "__COSIGN_PUBLIC_KEY__") - 1)
-    while ((getline line < key_file) > 0) print prefix line
-    close(key_file)
+    for (number = 1; number <= keys; number++) {
+      print entry
+      for (row = 1; row <= size[number]; row++) print prefix key[number, row]
+    }
+    entry = ""
     next
   }
   { gsub(/__BACKEND_IMAGE_REPOSITORY__/, backend); gsub(/__FRONTEND_IMAGE_REPOSITORY__/, frontend); print }

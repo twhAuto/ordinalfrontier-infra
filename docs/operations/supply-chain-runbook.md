@@ -74,21 +74,37 @@ The game pins [the images it builds from and its own tools](https://github.com/t
 
 ## Signing-key rotation
 
-1. Open a reviewed security ticket and record the old public-key fingerprint.
-2. Generate an encrypted Cosign key pair in an isolated administrative environment.
-3. Add the new private key and password as masked Jenkins credentials; keep the
-   private key out of Git and agent workspaces.
-4. Commit and review the new public key, then update admission and verification
-   jobs to trust both keys during the overlap.
-5. Sign and verify a canary digest, including all three required attestations.
-6. Switch signing to the new key, retain old-key verification through the
-   rollback-retention window, then remove it.
-7. Record fingerprints, dates, evidence, and credential owners in the ticket.
+The credential `battlefield-cosign-public-key` can hold several public keys in one file, so that
+releases of the present and the next key both stay deployable during the change. The delivery
+check accepts an image when its signature and all its attestations come from the same one of
+these keys. The admission policy checks each of them on its own, and also accepts a mix of the
+trusted keys. A `main` build of the game reads only the first key in the file, which must belong
+to its signing key.
 
-For suspected compromise, stop promotion, revoke Jenkins access, remove the key from
-admission trust, inventory every subject it signed, and restore only digests
-independently verified and re-signed by the incident key. Never delete evidence
-during the investigation.
+1. Open a reviewed security ticket. Record the SHA-256 checksum of the present public key file.
+2. On an administrator's machine, run `cosign generate-key-pair` with a new password. Keep
+   `cosign.key` and the password out of Git and agent workspaces.
+3. Put both public keys into one file, the new one first: `cat cosign.pub present.pub >both.pub`.
+4. While no `main` build and no delivery runs, replace three
+   [credentials](jenkins.md#credentials) together: `battlefield-cosign-public-key` with
+   `both.pub`, `battlefield-cosign-key` with the new `cosign.key`, and
+   `battlefield-cosign-password` with its password.
+5. Run a `main` build of the game. The newest release does not fit the first key, so the build
+   makes both images again and signs them and the new release file with the new key.
+6. [Deliver that release](jenkins.md#release-pin). The delivery gives both keys to the admission
+   policy before it replaces a Pod, so the keys do not prevent a [rollback](jenkins.md#rollback).
+   A release with a new database migration still does.
+7. Replace the same three values in the sealed
+   [installation inputs](ci-bootstrap.md#clean-installation-inputs), from which a new Jenkins
+   gets its credentials.
+8. When no release of the earlier key may be needed for a rollback, remove that key from the
+   credential and from the installation inputs. The next delivery removes it from the policy.
+9. Record the checksums, dates, evidence and credential owners in the ticket.
+
+For suspected compromise, do not keep the old key beside the new one. Stop promotion, revoke
+Jenkins access, remove the key from the credential and the admission policy, inventory every
+subject it signed, and restore only digests independently verified and re-signed by the
+incident key. Never delete evidence during the investigation.
 
 ## Refused images
 
@@ -100,6 +116,7 @@ anything, and the Kyverno policy checks it again when the cluster creates a Pod:
 | Unsigned, or signed with another key | Refused | Refused |
 | An attestation is missing, changed, or belongs to another image | Refused | Refused |
 | Named by a tag | Refused | Checked like a digest, and the Pod gets the digest that the tag had at that moment |
+| Signed with one trusted key and attested with another, during a key rotation | Refused | Accepted |
 | Signed for another commit than the release names | Refused | Not compared: the policy does not know the expected commit |
 
 The two checks read different copies of the attestations, which

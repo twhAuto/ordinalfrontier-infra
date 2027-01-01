@@ -248,7 +248,7 @@ authoritative input schema. Every job can bind the global ones:
 | `battlefield-ghcr` | username/password | GitHub Packages login with only `read:packages` and `write:packages` |
 | `battlefield-cosign-key` | secret file | Encrypted Cosign private key |
 | `battlefield-cosign-password` | secret text | Password for the encrypted signing key |
-| `battlefield-cosign-public-key` | secret file | Reviewed public verification key |
+| `battlefield-cosign-public-key` | secret file | Reviewed public verification keys: one, or two during a [key rotation](supply-chain-runbook.md#signing-key-rotation) |
 
 The production credentials are in the `battlefield-platform` folder. Only its jobs can
 bind them, so a pull-request build cannot, even with an edited Jenkinsfile. The folder
