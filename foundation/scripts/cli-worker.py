@@ -58,6 +58,11 @@ PUBLISHED = ('replace-with-',)
 RETIRED = 'local-development-capability-secret-change-me'
 HOST_UNITS = ['battlefield-agent-firewall', 'battlefield-mcp-bridge', 'battlefield-mcp-proxy', 'squid']
 LIBEXEC = '/usr/local/libexec/battlefield'
+# The unit files that can name the Service the MCP bridge forwards, by their registered copy.
+BRIDGE_FILES = {'battlefield-mcp-bridge.service': '/etc/systemd/system/battlefield-mcp-bridge.service',
+                '20-loopback.conf': '/etc/systemd/system/battlefield-mcp-bridge.service.d/20-loopback.conf'}
+# Registrations from before the AI gateway's rename forward its earlier Service.
+EARLIER_SERVICE, BRIDGE_SERVICE = ' service/battlefield-mcp ', ' service/battlefield-ai-gateway '
 RECEIPT_SECONDS = 1800
 MANAGED_SETTINGS = APPLICATION / 'infra/deploy/agent-vm/managed-settings.json'
 GUEST_CONFIG = '/etc/battlefield-agent/config.yaml'
@@ -419,6 +424,24 @@ def publish(target, content, mode):
         raise
 '''
 
+HOST_RETARGET = r'''
+import hashlib, json, os, pathlib, sys, tempfile
+# Each installed file with its registered and its new content.
+files = [(pathlib.Path(path), *contents) for path, contents in json.loads(pathlib.Path(sys.argv[1]).read_text()).items()]
+# Resuming an interrupted change finds the new content already in place.
+if any(path.read_text() not in contents for path, *contents in files):
+    raise SystemExit('the MCP bridge differs from its registered content; not changed')
+''' + GUEST_PUBLISH + r'''
+for path, _, updated in files:
+    if path.read_text() != updated:
+        publish(path, updated, 0o644)
+marker = pathlib.Path('/etc/battlefield-cli-bootstrap/host.json')
+if marker.exists():
+    data = json.loads(marker.read_text())
+    data['files'].update({str(path): hashlib.sha256(updated.encode()).hexdigest() for path, _, updated in files})
+    publish(marker, json.dumps(data, indent=2) + '\n', 0o600)
+'''
+
 GUEST_CONFIG_SYNC = r'''
 import hashlib, json, os, pathlib, subprocess, sys, tempfile, yaml
 request = json.loads(sys.stdin.read())
@@ -690,12 +713,18 @@ class Worker:
                 stale.append(path)
         return stale
 
+    def registered_bridge(self):
+        """The registered copy of each bridge file that this host has."""
+        copies = {name: Path(self.config['bundle']) / name for name in BRIDGE_FILES}
+        return {name: self.private(path) for name, path in copies.items() if path.exists()}
+
     def inspect(self, secret):
         checks = {'domain': self.domain_state(), 'host_units': {u: self.unit_state(u) for u in HOST_UNITS},
                   'boot_start_enabled': self.unit_state('battlefield-cli-vm-start', 'is-enabled') == 'enabled',
                   'bridge_watchdog_active': self.unit_state('battlefield-mcp-bridge-watchdog') == 'active',
                   'stale_host_files': self.host_files_current(),
                   'watchdog_enabled': self.unit_state('battlefield-mcp-bridge-watchdog', 'is-enabled') == 'enabled',
+                  'bridge_service_current': not any(EARLIER_SERVICE in path.read_text() for path in self.registered_bridge().values()),
                   'bridge_reachable': self.gateway('/readyz') // 100 == 2}
         enabled = self.gateway('/internal/agent/enabled', secret)
         checks['gateway_accepts_worker_secret'] = enabled in (204, 503)
@@ -879,7 +908,9 @@ class Worker:
             needed.append('install-host-units')
         if checks['domain'] != 'running':
             needed.append('start-vm')
-        if not checks['bridge_reachable']:
+        if not checks['bridge_service_current']:
+            needed.append('retarget-bridge')  # Restarts the bridge itself.
+        elif not checks['bridge_reachable']:
             needed.append('restart-bridge')
         guest = checks['guest'] or {}
         if checks['domain'] == 'running' and not guest.get('reachable'):
@@ -927,6 +958,18 @@ class Worker:
         self.sudo(['systemctl', 'enable', 'battlefield-mcp-bridge-watchdog.service'])
         self.sudo(['systemctl', 'restart', 'battlefield-mcp-bridge-watchdog.service'])
 
+    def retarget_bridge(self):
+        """Change the installed bridge and its marker, then the registered copies, so bootstrap stays consistent."""
+        registered = {name: path.read_text() for name, path in self.registered_bridge().items()}
+        updated = {name: content.replace(EARLIER_SERVICE, BRIDGE_SERVICE) for name, content in registered.items()}
+        with tempfile.TemporaryDirectory(prefix='battlefield-cli-bridge-') as directory:
+            request = Path(directory) / 'request.json'
+            request.write_text(json.dumps({BRIDGE_FILES[name]: [registered[name], updated[name]] for name in registered}))
+            self.sudo(['python3', '-c', HOST_RETARGET, str(request)])
+        for name, path in self.registered_bridge().items():
+            write_private(path, updated[name])
+        self.sudo(['systemctl', 'daemon-reload'])
+
     def wait_for(self, condition, seconds, message):
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
@@ -942,7 +985,9 @@ class Worker:
             self.run(['virsh', '-c', 'qemu:///system', 'start', DOMAIN], check=True)
             self.wait_for(lambda: self.ssh(self.private(AUTOMATION_KEY), 'true', timeout=30).returncode == 0,
                           240, 'The CLI VM started but did not accept SSH within 4 minutes')
-        if 'restart-bridge' in repairs:
+        if 'retarget-bridge' in repairs:
+            self.retarget_bridge()
+        if {'retarget-bridge', 'restart-bridge'} & set(repairs):
             self.sudo(['systemctl', 'restart', 'battlefield-mcp-bridge.service'])
             self.wait_for(lambda: self.gateway('/readyz') // 100 == 2, 60, 'The MCP bridge did not reach the AI gateway after a restart')
         guest = self.inspect(secret)['guest'] or {}
@@ -1332,9 +1377,11 @@ def guest_problems(guest):
 def notices(checks):
     """Worth acting on, but not a failure: a release does not stop the old worker from working."""
     guest = checks['guest'] or {}
-    if not (guest.get('reachable') and guest.get('identity_matches')):
-        return []
     found = []
+    if not checks['bridge_service_current']:
+        found.append("The MCP bridge forwards the AI gateway's earlier Service; run apply to change it")
+    if not (guest.get('reachable') and guest.get('identity_matches')):
+        return found
     if not guest['release_known']:
         found.append('Could not read the production worker release, so the upgrade status is unknown')
     elif not guest['binary_current'] or guest['binary_pending']:
