@@ -266,7 +266,8 @@ reviewed bootstrap change. When the value has leaked, leave the previous setting
 skip step 4: the worker is refused between the delivery and `apply`.
 
 The agent in the cluster gets its secret from the delivery. Replace it the same way with
-`BATTLEFIELD_AGENT_SECRET` and `BATTLEFIELD_PREVIOUS_AGENT_SECRET`, without step 3.
+`BATTLEFIELD_AGENT_SECRET` and `BATTLEFIELD_PREVIOUS_AGENT_SECRET`, without step 3. During
+the delivery the new agent can restart until the new gateway serves; its jobs wait.
 
 ## Delivery check
 

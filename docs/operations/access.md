@@ -165,7 +165,7 @@ from the new private credentials file, and restart the deployment. Then revoke t
 old credential and check that the old connector can no longer connect.
 
 Each agent has its own worker secret, which is
-[replaced](cli-worker.md#secret-rotation) without an interruption. Rotating the
+[replaced on its own](cli-worker.md#secret-rotation). Rotating the
 capability-signing secret requires only the AI gateway and invalidates active jobs.
 
 To retire the deployment, stop the connectors and the worker first, then remove the
