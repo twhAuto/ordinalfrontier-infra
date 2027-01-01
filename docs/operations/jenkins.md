@@ -449,7 +449,7 @@ export BATTLEFIELD_APPLICATION_DIR=/path/to/autonomous_battlefield
 ```
 
 The pull request changes only the pin and lists the application's merges between the two
-releases. It also says whether the task protocol changes: the AI gateway then refuses the CLI
+releases. It also says whether their task protocols differ: the AI gateway then refuses the CLI
 worker until you [update it](cli-worker.md#worker-upgrades). The reference of an earlier build goes back to that release. A merge into `main`
 of this repository starts no delivery: a changed script or manifest reaches production with
 the next one.

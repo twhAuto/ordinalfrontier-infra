@@ -188,9 +188,9 @@ class ReleasePinTests(unittest.TestCase):
             revisions[version] = self.commit(f'Protocol {version}')
         revisions['also 3'] = self.commit('Something else')
         self.git('push', '--quiet', 'origin', 'main', cwd=self.application)
-        for pinned, target, expected in ((revisions[2], revisions[3], 'The task protocol changes from 2 to 3'),
-                                         (revisions[3], revisions[2], 'The task protocol changes from 3 to 2'),
-                                         (revisions[3], revisions['also 3'], 'the task protocol stays at 3'),
+        for pinned, target, expected in ((revisions[2], revisions[3], 'The task protocol is 3 in this release and 2 in the one pinned before'),
+                                         (revisions[3], revisions[2], 'The task protocol is 2 in this release and 3 in the one pinned before'),
+                                         (revisions[3], revisions['also 3'], 'Both releases use task protocol 3'),
                                          (self.first, revisions[2], 'could not be compared')):
             with self.subTest(expected=expected):
                 remote = self.remote(pinned)
@@ -198,7 +198,7 @@ class ReleasePinTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 body = json.loads(calls[0])[-1]
                 self.assertIn(expected, body)
-                self.assertEqual('`battlefield-platform/cli` with `apply`' in body, 'stays' not in expected)
+                self.assertEqual('`battlefield-platform/cli` with `apply`' in body, 'Both' not in expected)
                 shutil.rmtree(remote)
                 shutil.rmtree(self.tmp / 'work')
                 self.git('remote', 'remove', 'origin')

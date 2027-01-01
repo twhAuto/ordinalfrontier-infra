@@ -254,9 +254,8 @@ notice; run `apply` to update them.
 ## Not covered yet
 
 - Installing a CLI the guest does not have.
-- A manual rollback to an earlier worker release. A failed upgrade restores the
-  registered binary automatically, but a release that passes its health check
-  stays installed until a later release replaces it.
+- Another worker release than the one production runs. A failed upgrade restores the
+  registered binary automatically; to go further back, see [worker upgrades](#worker-upgrades).
 - Provider subscription logins, which are still interactive inside the worker account.
 
 ## Model selection rollout

@@ -52,16 +52,17 @@ task_protocol() {
   git -C "${application_dir}" show "$1:${application_task_protocol}" 2>/dev/null | sed -nE 's/^const ProtocolVersion = ([0-9]+)$/\1/p' || true
 }
 
-# The CLI worker moves to a release only after the delivery, and until then the gateway of
-# another protocol refuses it.
+# The CLI worker moves to a release only after the delivery, and the gateway refuses a worker of
+# another protocol. This compares the two pins, not what the worker runs at the moment.
 current_protocol="$(task_protocol "${current_revision}")"
 protocol="$(task_protocol "${revision}")"
+update="\`battlefield-platform/cli\` with \`apply\`"
 if [[ -z "${current_protocol}" || -z "${protocol}" ]]; then
-  worker="The task protocol of the CLI worker could not be compared, because \`${application_task_protocol}\` does not state it in both releases. If it changed, run \`battlefield-platform/cli\` with \`apply\` right after the delivery."
+  worker="The task protocol of the two releases could not be compared, because \`${application_task_protocol}\` does not state it in both. If it differs, the CLI worker stops until you run ${update} after the delivery."
 elif [[ "${current_protocol}" != "${protocol}" ]]; then
-  worker="**This stops the CLI worker.** The task protocol changes from ${current_protocol} to ${protocol}, and the AI gateway refuses a worker of another one. Run \`battlefield-platform/cli\` with \`apply\` right after the delivery. Until then, CLI models answer nothing, and the delivery ends as unstable."
+  worker="**The CLI worker must follow.** The task protocol is ${protocol} in this release and ${current_protocol} in the one pinned before, and the AI gateway refuses a worker of another protocol. Run ${update} right after the delivery. Until then, CLI models answer nothing, unless the worker already runs a release with protocol ${protocol}."
 else
-  worker="The CLI worker keeps working during the change: the task protocol stays at ${protocol}."
+  worker="Both releases use task protocol ${protocol}, so a CLI worker of the release pinned before keeps working."
 fi
 
 index="$(mktemp -d)"
