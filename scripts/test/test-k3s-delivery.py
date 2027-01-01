@@ -50,6 +50,8 @@ class DeliveryTests(unittest.TestCase):
         self.kubeconfig.touch()
         self.ca = self.directory / 'ca.pem'
         self.ca.write_bytes(Path(self.ca_bundle).read_bytes())
+        self.public_key = self.directory / 'cosign.pub'
+        self.public_key.write_text('-----BEGIN PUBLIC KEY-----\nfixture\n-----END PUBLIC KEY-----\n')
         self.profile.write_text('BF_ENV=production\nBF_DRIVER=k3s\nBF_CONTEXT=fixture\nBF_CLUSTER=node\nBF_UID=uid\n'
                                 'BF_URL=https://play.example.com\nBF_KUBECONFIG=kubeconfig\nBF_KUBELET_CA_FILE=ca.pem\n'
                                 'BF_BACKUP_RECIPIENT=' + RECIPIENT + '\n')
@@ -153,7 +155,7 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
         self.env.update(PATH=str(self.bins)+':'+os.environ['PATH'], FIXTURE=str(self.directory), CALLS=str(self.log),
             BATTLEFIELD_APPLICATION_DIR=str(self.application), BATTLEFIELD_ENV_FILE=str(self.profile), DEPLOY_ENV='production', BACKEND_IMAGE_REF=BACKEND,
             FRONTEND_IMAGE_REF=FRONTEND, GHCR_USER='fixture', GHCR_TOKEN='synthetic', DOCKER_CONFIG=str(self.directory),
-            COSIGN_PUBLIC_KEY_FILE=str(self.ca), VERIFY_ARTIFACT_DIR=str(self.directory/'verification'),
+            COSIGN_PUBLIC_KEY_FILE=str(self.public_key), VERIFY_ARTIFACT_DIR=str(self.directory/'verification'),
             BATTLEFIELD_BACKUP_DIR=str(self.directory/'backups'), LANGFUSE_ENABLED='0', ROLLOUT_TIMEOUT='10s')
 
     def separate_application(self):

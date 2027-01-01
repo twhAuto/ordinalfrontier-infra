@@ -17,6 +17,7 @@ FILES = (APPLY,
          'scripts/ci/tool-versions.env',
          'delivery/lib/image-metadata.sh')
 MANIFEST = 'fixture kyverno install manifest\n'
+PUBLIC_KEY = '-----BEGIN PUBLIC KEY-----\nfixture\n-----END PUBLIC KEY-----\n'
 KUBECTL = '''#!/usr/bin/env python3
 import json, os, pathlib, sys
 args = sys.argv[1:]
@@ -60,14 +61,14 @@ class KyvernoPolicyTests(unittest.TestCase):
             (bins / name).write_text(text)
             (bins / name).chmod(0o755)
         (tmp / 'config.json').write_text('{}')
-        key = tmp / 'key.pem'
-        key.write_text('-----BEGIN PUBLIC KEY-----\nfixture\n-----END PUBLIC KEY-----\n')
+        self.key = tmp / 'key.pem'
+        self.key.write_text(PUBLIC_KEY)
         self.log = tmp / 'commands'
         self.policy = tmp / 'policy.yaml'
         self.env = {name: value for name, value in os.environ.items()
                     if not name.startswith(('PUBLISHED_', 'POLICY_', 'REGISTRY_', 'IMAGE_'))}
         self.env.update(PATH=f'{bins}:{os.environ["PATH"]}', TEST_COMMANDS=str(self.log), TEST_POLICY=str(self.policy),
-                        TEST_MANIFEST=MANIFEST, DOCKER_CONFIG=str(tmp), COSIGN_PUBLIC_KEY_FILE=str(key),
+                        TEST_MANIFEST=MANIFEST, DOCKER_CONFIG=str(tmp), COSIGN_PUBLIC_KEY_FILE=str(self.key),
                         KUBERNETES_CONTEXT='fixture')
 
     def apply(self, ok=True, **env):
@@ -90,6 +91,14 @@ class KyvernoPolicyTests(unittest.TestCase):
                                  [backend + ':*', backend + '@sha256:*', frontend + ':*', frontend + '@sha256:*'])
                 self.assertEqual(text.count('-----BEGIN PUBLIC KEY-----'), 4)
                 self.assertNotIn('__', text)
+
+    def test_one_of_two_keys_is_enough(self):
+        # Kyverno asks for a signature of every key in the list unless the list has a count.
+        self.key.write_text(PUBLIC_KEY * 2)
+        self.apply()
+        text = self.policy.read_text()
+        self.assertEqual(text.count('-----BEGIN PUBLIC KEY-----'), 8)
+        self.assertEqual(len(re.findall(r'^ *- count: 1\n *entries:\n *- keys:$', text, re.M)), 4)
 
     def test_policy_keeps_the_repository_of_a_running_image(self):
         self.apply(REGISTRY_NAMESPACE='ghcr.io/new', POLICY_BACKEND_IMAGE_REF='ghcr.io/old/backend@sha256:' + 'b' * 64,

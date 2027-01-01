@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The delivery check refuses each kind of bad image, and says why.
+"""The delivery check accepts the images of each trusted key, refuses each kind of bad image, and says why.
 
 Runs the real verify-registry-images.sh and Cosign on images signed here. Needs Docker. The report is
 artifacts/image-rejection/registry.json, which Jenkins keeps with the build.
@@ -60,16 +60,19 @@ class ImageRejectionTests(unittest.TestCase):
             # The tag names the good image, so nothing but the form of that reference is wrong.
             references = {name: images.reference(digest) for name, digest in digests.items()} | {'tag': f'{images.address}/{REPOSITORY}:accepted'}
             with ThreadPoolExecutor() as pool:
-                good = pool.submit(verify, images, references['accepted'], REVISION)
+                good = {name: pool.submit(verify, images, references[name], REVISION) for name in ('accepted', 'accepted-next-key')}
                 bad = {case: pool.submit(verify, images, references[image], revision) for case, (image, revision, _) in CASES.items()}
-            cls.good, cls.bad = good.result(), {case: result.result() for case, result in bad.items()}
+            cls.good, cls.bad = ({name: result.result() for name, result in results.items()} for results in (good, bad))
         REPORT.parent.mkdir(parents=True, exist_ok=True)
         REPORT.write_text(json.dumps([{'case': case, 'refused': result.returncode != 0, 'expected_reason': CASES[case][2], 'output': result.stderr.splitlines()}
                                       for case, result in cls.bad.items()], indent=2) + '\n')
 
-    def test_the_good_image_passes(self):
+    def test_the_good_image_of_each_trusted_key_passes(self):
         # Without this, a broken registry would look like a refusal of every image.
-        self.assertEqual(self.good.returncode, 0, self.good.stderr)
+        for name, result in self.good.items():
+            with self.subTest(image=name):
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn('no matching signatures', result.stderr)
 
     def test_each_bad_image_is_refused_for_its_own_reason(self):
         for case, result in self.bad.items():

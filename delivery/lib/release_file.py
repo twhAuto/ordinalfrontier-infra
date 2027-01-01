@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -18,6 +19,7 @@ FILE_NAME = 'release.json'
 REVISION = re.compile(r'[0-9a-f]{40}')
 DIGEST = re.compile(r'sha256:[0-9a-f]{64}')
 IMAGE = re.compile(r'[a-z0-9][a-z0-9._:/-]*/[a-z0-9._-]+@' + DIGEST.pattern)
+PUBLIC_KEY = re.compile(r'^-----BEGIN PUBLIC KEY-----$.+?^-----END PUBLIC KEY-----$', re.M | re.S)
 
 
 def assignments(path):
@@ -57,8 +59,21 @@ def tool(name, options, *arguments):
 
 
 def verify(reference, public_key):
-    return tool('COSIGN_IMAGE', ['--volume', f'{Path(public_key).resolve(strict=True)}:/cosign.pub:ro'],
-                'verify', '--key', '/cosign.pub', reference)
+    """Check the signature with each key in the file, which holds two while the signing key is replaced."""
+    keys = PUBLIC_KEY.findall(Path(public_key).read_text())
+    if not keys:
+        raise ValueError('the public key file holds no public key')
+    with tempfile.TemporaryDirectory(prefix='battlefield-key-') as directory:
+        # Cosign reads only the first key of a file.
+        path = Path(directory) / 'cosign.pub'
+        for number, key in enumerate(keys, 1):
+            path.write_text(key + '\n')
+            try:
+                return tool('COSIGN_IMAGE', ['--volume', f'{path}:/cosign.pub:ro'], 'verify', '--key', '/cosign.pub', reference)
+            except subprocess.CalledProcessError:
+                if number == len(keys):
+                    raise
+                print(f'Public key {number} of {len(keys)} does not fit this release. Trying the next one.', file=sys.stderr)
 
 
 def newest(repository):

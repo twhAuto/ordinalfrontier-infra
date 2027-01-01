@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The admission policy refuses each kind of bad image in a real cluster, and says why.
+"""The admission policy accepts the images of each trusted key in a real cluster, refuses each kind of bad image, and says why.
 
 Makes its own kind cluster, installs Kyverno and the policy there with the real
 apply-kyverno-policy.sh, creates one Pod for each image, and deletes the cluster again. It does so
@@ -118,7 +118,8 @@ BF_KUBECONFIG={self.kubeconfig}
         """Create a Pod for each image, and compare the outcome with what the policy must do."""
         report, by_tag = [], f'{images.address}/{REPOSITORY}:'
         pinned = by_tag + 'accepted@' + digests['accepted']
-        good = {'good image': (images.reference(digests['accepted']),) * 2, 'tag of a good image': (by_tag + 'accepted', pinned)}
+        good = {'good image': (images.reference(digests['accepted']),) * 2, 'tag of a good image': (by_tag + 'accepted', pinned),
+                'good image of the next key': (images.reference(digests['accepted-next-key']),) * 2}
         for number, (case, (image, expected)) in enumerate(good.items()):
             admitted, refusal = self.create_pod(f'good-{number}', image)
             report.append({'kyverno': version, 'case': case, 'expected': f'admitted as {expected}', 'admitted_as': admitted,
