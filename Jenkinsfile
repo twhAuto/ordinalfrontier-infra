@@ -1,4 +1,4 @@
-// Jenkins CI entry point: checks pull requests that target main. It deploys nothing.
+// Jenkins CI entry point: checks pull requests that target dev or main. It deploys nothing.
 pipeline {
     // The one agent of this Jenkins also runs the game's builds.
     agent { label 'battlefield-production' }
@@ -13,7 +13,12 @@ pipeline {
 
     stages {
         stage('Checkout') {
-            when { changeRequest target: 'main' }
+            when {
+                anyOf {
+                    changeRequest target: 'dev'
+                    changeRequest target: 'main'
+                }
+            }
             steps {
                 deleteDir()
                 checkout scm
@@ -36,7 +41,10 @@ pipeline {
         stage('Checks') {
             when {
                 beforeOptions true
-                changeRequest target: 'main'
+                anyOf {
+                    changeRequest target: 'dev'
+                    changeRequest target: 'main'
+                }
             }
             options {
                 // Shared with the game's pull requests, because either build can use every CPU.
