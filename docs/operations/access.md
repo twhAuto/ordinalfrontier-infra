@@ -67,7 +67,7 @@ it. Everything else is refused, also between pods of the namespace:
 | Tempo | 4317 | OpenTelemetry Collector |
 | Prometheus | 9090 | Grafana |
 | kube-state-metrics | 8080 | Prometheus |
-| Elasticsearch | 9200 | Kibana, and Fluent Bit in `battlefield-logging` |
+| Elasticsearch | 9200 | Kibana, Kibana setup job, and Fluent Bit in `battlefield-logging` |
 | Kibana | 5601 | Envoy gateway, Kibana setup job, and Elasticsearch, whose pod runs the check after a monitoring rollout |
 | Grafana | 3000 | Envoy gateway |
 

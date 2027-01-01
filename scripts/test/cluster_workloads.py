@@ -5,7 +5,9 @@ rehearsal compare the two through this module. Requires PyYAML.
 """
 import argparse
 import importlib.util
+import json
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -59,6 +61,9 @@ def workloads(found):
                 'labels': metadata['labels'],
                 'ports': {port.get('name', port['containerPort']): port['containerPort']
                           for container in template['spec']['containers'] for port in container.get('ports') or []},
+                # Services that the pod's own manifest calls, for example in a script.
+                'calls': sorted({(service, int(port)) for service, port in re.findall(
+                    r'http://(battlefield-[a-z-]+):(\d+)', json.dumps(template['spec']))}),
                 'scraped': int(annotations[SCRAPED + 'port']) if annotations.get(SCRAPED + 'scrape') == 'true' else None,
             })
     return pods

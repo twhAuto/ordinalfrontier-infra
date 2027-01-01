@@ -111,7 +111,8 @@ ALLOWED = (
     ('battlefield-prometheus-ingress', PROMETHEUS, {9090: [monitoring('grafana')]}),
     ('battlefield-kube-state-metrics-ingress', monitoring('kube-state-metrics'), {8080: [PROMETHEUS]}),
     ('battlefield-elasticsearch-ingress', monitoring('elasticsearch', 'logging'),
-     {9200: [in_namespace('battlefield-logging', monitoring('fluent-bit', 'logging')), monitoring('kibana', 'logging')]}),
+     {9200: [in_namespace('battlefield-logging', monitoring('fluent-bit', 'logging')),
+             monitoring('kibana', 'logging'), monitoring('kibana-setup', 'logging')]}),
     # A monitoring rollout checks Kibana's saved objects from inside the Elasticsearch pod.
     ('battlefield-kibana-ingress', monitoring('kibana', 'logging'),
      {5601: [GATEWAY, monitoring('kibana-setup', 'logging'), monitoring('elasticsearch', 'logging')]}),
