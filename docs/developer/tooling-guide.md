@@ -77,11 +77,17 @@ fixture. Test names below live in `scripts/test/`.
 | K3s VM | `foundation/scripts/vm.py`, `vm-policy.py`, `vm-tools.py`, `vm-state.py`; `foundation/libvirt` | `test-vm.py`, `check-vm-terraform.py` | `foundation/scripts/rehearse-vm.py` with `scripts/test/rehearse-vm-guest.py` |
 | K3s platform | `foundation/scripts/k3s.py`, `k3s-config.py`; `foundation/ansible/k3s.yml` | `test-k3s.py` | `foundation/scripts/rehearse-k3s.py` with `scripts/test/k3s-registry-fixture.py` |
 | K3s delivery | `delivery/scripts/deploy.sh`; `delivery/lib/k3s-delivery.py`, `production_recovery.py` | `test-k3s-delivery.py`, `test-k3s-delivery-rehearsal.py` | `delivery/scripts/rehearse-k3s-delivery.py` |
+| Image checks | `delivery/scripts/verify-registry-images.sh`, `apply-kyverno-policy.sh`; `delivery/policy/verify-images.yaml.template` | `test-registry-verification.sh`, `test-kyverno-policy.py`, `test-image-rejection.py` | `scripts/test/rehearse-image-admission.py` |
 | CLI worker VM | `foundation/scripts/cli-vm.py`; `foundation/ansible/cli-vm.yml`; `foundation/agent-vm/*.xml` | `test-cli-vm.py` | `foundation/scripts/rehearse-cli-vm.py` with `scripts/test/rehearse-cli-vm-guest.py` |
 | CLI worker services | `foundation/scripts/cli-bootstrap.py`; `foundation/ansible/cli.yml`; `foundation/scripts/render-agent-vm-host.py` | `test-cli-bootstrap.py`, `test-agent-vm-host.py` | `scripts/test/run-cli-bootstrap-rehearsal.py` with `rehearse-cli-bootstrap.py` |
 | CLI worker repair | `foundation/scripts/cli-worker.py`; `foundation/scripts/run-cli-worker.sh` | `test-cli-worker.py` | — |
 | Cloudflare | `foundation/scripts/cloudflare.py`; `foundation/ansible/cloudflare.yml` | `test-cloudflare.py` | `foundation/scripts/rehearse-cloudflare.py` (idle cloud fixture) |
 | Local HTTPS | `foundation/scripts/https.py`, `https-runtime.py`; `foundation/ansible/https.yml` | `test-local-https.py` | `foundation/scripts/rehearse-https.py` with `scripts/test/rehearse-https-guest.py` |
+
+`test-image-rejection.py` is the exception to the stand-ins: real Cosign checks images that
+`signed_images.py` signs with throw-away keys in a local registry container. Only the public
+transparency log is replaced, by `transparency-log.cjs`. What the two tests of bad images prove is in
+the [supply-chain runbook](../operations/supply-chain-runbook.md#refused-images).
 
 The other suites cover the delivery scripts and the production checks. Three things to know
 when you change a file here:
@@ -100,9 +106,17 @@ timeout target diagnostics used by `delivery/scripts/smoke-test.sh`. Run
 `bash scripts/test/test-prometheus-smoke.sh` to verify delayed recovery, persistent
 failure, unavailable/malformed diagnostics and timeout validation without a cluster.
 
-`delivery/scripts/render-limited-launch.py` includes the same-namespace Prometheus
-scrape peer in the API ingress policy. `scripts/test/test-limited-launch.py`
-asserts exact API/frontend peer selectors and ports to prevent broadening access.
+`delivery/scripts/render-limited-launch.py` lists the
+[connections between pods](../operations/access.md#network-policies) that production allows.
+`scripts/test/test-network-policies.py` compares the list with the labels, ports, Services and
+scrape annotations in the manifests, because a wrong label refuses a connection without an
+error. `scripts/test/rehearse-network-policies.py` measures every connection between stand-in
+pods on K3s in a disposable container; run it after a change to the list or to the K3s version:
+
+```bash
+BATTLEFIELD_APPLICATION_DIR=<application checkout> \
+  "$(./foundation/scripts/server.sh tools)/python" scripts/test/rehearse-network-policies.py
+```
 
 - `delivery/scripts/reconcile-network-policies.sh` applies only the separately rendered
   `network-policies.json`; `deploy-tunnel.sh` applies connector inputs with checksum

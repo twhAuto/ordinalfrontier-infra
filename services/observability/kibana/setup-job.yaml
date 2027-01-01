@@ -1,5 +1,5 @@
-# Waits for Kibana and installs the log-view saved objects used to inspect battlefield
-# logs.
+# Waits for Kibana, sets when Elasticsearch deletes old logs, and installs the log-view
+# saved objects used to inspect battlefield logs.
 
 apiVersion: batch/v1
 kind: Job
@@ -41,6 +41,18 @@ spec:
               until curl --connect-timeout 5 --max-time 10 --fail --silent http://battlefield-kibana:5601/api/status >/dev/null; do
                 sleep 2
               done
+              put() {
+                curl --connect-timeout 5 --max-time 30 --fail-with-body --silent --show-error \
+                  --request PUT \
+                  --header 'Content-Type: application/json' \
+                  --data "$2" \
+                  "http://battlefield-elasticsearch:9200/$1"
+              }
+              # Elasticsearch deletes each daily index this long after it was created.
+              put _ilm/policy/battlefield-app '{"policy":{"phases":{"delete":{"min_age":"30d","actions":{"delete":{}}}}}}'
+              put _index_template/battlefield-app '{"index_patterns":["battlefield-app-*"],"template":{"settings":{"index.lifecycle.name":"battlefield-app"}}}'
+              # The template covers only indices created after it.
+              put 'battlefield-app-*/_settings?allow_no_indices=true' '{"index.lifecycle.name":"battlefield-app"}'
               curl --connect-timeout 5 --max-time 30 --fail-with-body --silent --show-error \
                 --request POST \
                 --header 'Content-Type: application/json' \

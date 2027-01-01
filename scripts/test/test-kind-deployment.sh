@@ -272,7 +272,9 @@ cluster_deploy_kube() {
     'annotate deployment/battlefield-kibana'*'/kibana-setup-') : >"${kibana_record}" ;;
     'annotate deployment/battlefield-kibana'*) printf '%s' "${call##*/kibana-setup=}" >"${kibana_record}" ;;
     'exec deployment/battlefield-elasticsearch'*filter_path=cluster_uuid) printf '{"cluster_uuid":"%s"}' "${live_store:-store-a}" ;;
-    'exec deployment/battlefield-elasticsearch'*battlefield-kibana:5601*) [[ -z "${missing_object:-}" || "${call}" != *"${missing_object}" ]] ;;
+    *"${missing_object:-no missing object}"*) return 1 ;;
+    *_ilm/policy/battlefield-app*) printf '{"battlefield-app":{"policy":{"phases":{"delete":{"min_age":"%s"}}}}}' "${live_age:-30d}" ;;
+    *_index_template/battlefield-app*) printf '{"index_templates":[{"index_template":{"template":{"settings":{"index":{"lifecycle":{"name":"%s"}}}}}}]}' "${live_lifecycle:-battlefield-app}" ;;
     "rollout status ${failed_resource:-none}"*) return 1 ;;
   esac
 }
@@ -310,7 +312,8 @@ CHECK
   fi
 done
 # Kibana restarts only for a store it was not set up against, and the setup job runs only when
-# its definition changed, an object is gone or the previous attempt did not finish.
+# its definition changed, an object is gone, the log retention differs or the previous attempt did
+# not finish.
 expect_kibana() {
   local name="$1" restart="$2" setup="$3" expected_status="${4:-0}" status=0 expected_record
   : >"${test_dir}/kube-calls"
@@ -336,12 +339,14 @@ if grep -Fq 'annotate ' "${test_dir}/kube-calls"; then
   exit 1
 fi
 # Every object the rollout looks for must be one the setup job creates.
-objects="$(sed -n 's#.*battlefield-kibana:5601/api/.*/##p' "${test_dir}/kube-calls" | sort -u)"
-[[ "$(wc -l <<<"${objects}")" == 2 ]]
+objects="$(sed -n -e 's#.*battlefield-kibana:5601/api/.*/##p' -e 's#.*localhost:9200/\(_[^?]*\).*#\1#p' "${test_dir}/kube-calls" | sort -u)"
+[[ "$(wc -l <<<"${objects}")" == 4 ]]
 while read -r object; do
   grep -Fq "${object}" "${setup_file}"
   missing_object="${object}" expect_kibana "deleted ${object}" 0 1
 done <<<"${objects}"
+live_age=1d expect_kibana 'shortened log retention' 0 1
+live_lifecycle=other expect_kibana 'log retention taken off new indices' 0 1
 echo '# changed' >>"${setup_file}"
 expect_kibana 'changed setup definition' 0 1
 live_store=store-b

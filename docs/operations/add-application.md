@@ -92,7 +92,7 @@ key for its dumps, because delivery deletes the oldest dumps in the folder it wr
 | Signal | The application | Here |
 | --- | --- | --- |
 | Metrics | Adds the `prometheus.io/scrape`, `port` and `path` annotations to its pods | Add its namespace to the scrape job, and let Prometheus list its pods and reach their metrics port |
-| Traces | Sends OTLP to the shared collector under its own service names | Allow the connection, if network policies restrict it |
+| Traces | Sends OTLP to the shared collector under its own service names | Allow the connection in the [network policies](access.md#network-policies) |
 | Logs | Writes JSON to standard output | Add its containers to [`fluent-bit.conf`](../../services/logging-collector/fluent-bit.conf), with an index of its own |
 | Alerts and dashboards | Brings files with their own names, such as `<application>-alerts.yml` | Include them in the monitoring stage, and list the alert file under `rule_files` |
 

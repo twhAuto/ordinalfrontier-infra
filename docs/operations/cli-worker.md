@@ -119,6 +119,12 @@ upgrade.
    `cli.guest/battlefield-agent` and its SHA-256 in `cli.json`, which the CLI
    bootstrap checks.
 
+The worker follows the release that production runs, whether that one is newer or older.
+To take the worker back to an earlier release, [pin that release](jenkins.md#release-pin)
+and run `apply` after its delivery. The database and the saved logins stay as they are. The
+worker cannot go back alone: the AI gateway refuses a worker whose task protocol differs
+from its own.
+
 If a run stops after step 4, the next plan proposes the upgrade again. That run
 finds the release installed and finishes the registration. A guest binary that
 matches neither the registration nor the release is reported and never replaced.
@@ -248,9 +254,8 @@ notice; run `apply` to update them.
 ## Not covered yet
 
 - Installing a CLI the guest does not have.
-- A manual rollback to an earlier worker release. A failed upgrade restores the
-  registered binary automatically, but a release that passes its health check
-  stays installed until a later release replaces it.
+- Another worker release than the one production runs. A failed upgrade restores the
+  registered binary automatically; to go further back, see [worker upgrades](#worker-upgrades).
 - Provider subscription logins, which are still interactive inside the worker account.
 
 ## Model selection rollout
