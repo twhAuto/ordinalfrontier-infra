@@ -40,7 +40,6 @@ class LaunchTests(unittest.TestCase):
                 {'prometheus.io/scrape': 'true', 'prometheus.io/port': '2000', 'prometheus.io/path': '/metrics'})
             self.assertEqual(config['metrics'], '0.0.0.0:2000')
             policies = json.loads((Path(out)/'network-policies.json').read_text())['items']
-            self.assertEqual(len(policies), 2)
             self.assert_scrape_policy_boundaries(policies)
             args.cloudflared_image = 'cloudflare/cloudflared:latest'
             with self.assertRaises(ValueError): launch.render(args)

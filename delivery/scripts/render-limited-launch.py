@@ -55,6 +55,7 @@ def render(args):
                 'args': ['tunnel', '--config', '/etc/cloudflared/config.yml', 'run'],
                 'securityContext': {'allowPrivilegeEscalation': False, 'readOnlyRootFilesystem': True, 'capabilities': {'drop': ['ALL']}},
                 'resources': {'requests': {'cpu': '100m', 'memory': '128Mi'}, 'limits': {'cpu': '500m', 'memory': '256Mi'}},
+                'ports': [{'name': 'metrics', 'containerPort': 2000}],
                 'readinessProbe': {'httpGet': {'path': '/ready', 'port': 2000}},
                 'volumeMounts': [{'name': 'config', 'mountPath': '/etc/cloudflared', 'readOnly': True}, {'name': 'credentials', 'mountPath': '/etc/tunnel', 'readOnly': True}]}],
             'volumes': [{'name': 'config', 'configMap': {'name': 'battlefield-tunnel'}},
@@ -68,21 +69,66 @@ def render(args):
     return config
 
 
+def pods(name, component, part_of=None):
+    labels = {'app.kubernetes.io/name': name, 'app.kubernetes.io/component': component}
+    if part_of:
+        labels['app.kubernetes.io/part-of'] = part_of
+    return {'podSelector': {'matchLabels': labels}}
+
+
+def application(component):
+    return pods('autonomous-battlefield', component)
+
+
+def monitoring(name, component='observability'):
+    return pods(name, component, 'autonomous-battlefield')
+
+
+def in_namespace(namespace, peer):
+    return {'namespaceSelector': {'matchLabels': {'kubernetes.io/metadata.name': namespace}}, **peer}
+
+
+TUNNEL = {'podSelector': {'matchLabels': {'app': 'battlefield-tunnel'}}}
+GATEWAY = in_namespace('envoy-gateway-system', {'podSelector': {'matchLabels': {
+    'gateway.envoyproxy.io/owning-gateway-namespace': 'battlefield',
+    'gateway.envoyproxy.io/owning-gateway-name': 'battlefield-local'}}})
+PROMETHEUS = monitoring('prometheus')
+SERVICES = [application(component) for component in ('api', 'engine', 'ai-gateway', 'agent')]
+
+# Every connection that a pod in the namespace accepts from another pod: the policy, the
+# receiving pods, and for each port the sending pods. The AI gateway's rule is in the
+# application's own manifests.
+ALLOWED = (
+    ('battlefield-api-tunnel-only', application('api'), {8080: [TUNNEL, application('frontend'), PROMETHEUS]}),
+    ('battlefield-frontend-tunnel-only', application('frontend'), {8080: [TUNNEL]}),
+    ('battlefield-engine-ingress', application('engine'), {8081: [PROMETHEUS]}),
+    ('battlefield-tunnel-ingress', TUNNEL, {2000: [PROMETHEUS]}),
+    ('battlefield-database-ingress', application('database'),
+     {5432: [application(component) for component in ('api', 'engine', 'ai-gateway', 'migration')]}),
+    ('battlefield-otel-collector-ingress', monitoring('otel-collector'), {4317: SERVICES, 4318: SERVICES}),
+    ('battlefield-tempo-ingress', monitoring('tempo'),
+     {3200: [monitoring('grafana')], 4317: [monitoring('otel-collector')]}),
+    ('battlefield-prometheus-ingress', PROMETHEUS, {9090: [monitoring('grafana')]}),
+    ('battlefield-kube-state-metrics-ingress', monitoring('kube-state-metrics'), {8080: [PROMETHEUS]}),
+    ('battlefield-elasticsearch-ingress', monitoring('elasticsearch', 'logging'),
+     {9200: [in_namespace('battlefield-logging', monitoring('fluent-bit', 'logging')), monitoring('kibana', 'logging')]}),
+    # A monitoring rollout checks Kibana's saved objects from inside the Elasticsearch pod.
+    ('battlefield-kibana-ingress', monitoring('kibana', 'logging'),
+     {5601: [GATEWAY, monitoring('kibana-setup', 'logging'), monitoring('elasticsearch', 'logging')]}),
+    ('battlefield-grafana-ingress', monitoring('grafana'), {3000: [GATEWAY]}),
+)
+
+
 def network_policies():
-    policies = []
-    for component in ('api', 'frontend'):
-        peers = [{'podSelector': {'matchLabels': {'app': 'battlefield-tunnel'}}}]
-        if component == 'api':
-            peers.append({'podSelector': {'matchLabels': {'app.kubernetes.io/name': 'autonomous-battlefield', 'app.kubernetes.io/component': 'frontend'}}})
-            # Same-namespace monitoring reaches the private API metrics listener.
-            peers.append({'podSelector': {'matchLabels': {
-                'app.kubernetes.io/name': 'prometheus',
-                'app.kubernetes.io/component': 'observability',
-                'app.kubernetes.io/part-of': 'autonomous-battlefield'}}})
-        policies.append({'apiVersion': 'networking.k8s.io/v1', 'kind': 'NetworkPolicy', 'metadata': {'name': f'battlefield-{component}-tunnel-only'}, 'spec': {
-            'podSelector': {'matchLabels': {'app.kubernetes.io/name': 'autonomous-battlefield', 'app.kubernetes.io/component': component}},
-            'policyTypes': ['Ingress'], 'ingress': [{'from': peers, 'ports': [{'protocol': 'TCP', 'port': 8080}]}]}})
-    return policies
+    def policy(name, receivers, ingress):
+        return {'apiVersion': 'networking.k8s.io/v1', 'kind': 'NetworkPolicy', 'metadata': {'name': name},
+                'spec': {**receivers, 'policyTypes': ['Ingress'], 'ingress': ingress}}
+
+    allowed = [policy(name, receivers, [{'from': senders, 'ports': [{'protocol': 'TCP', 'port': port}]}
+                                        for port, senders in ports.items()])
+               for name, receivers, ports in ALLOWED]
+    # kubectl applies a list in order, so every allowed connection is in place before the rest is denied.
+    return allowed + [policy('battlefield-default-deny', {'podSelector': {}}, [])]
 
 
 def write_policies(out):

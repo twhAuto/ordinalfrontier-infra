@@ -106,9 +106,17 @@ timeout target diagnostics used by `delivery/scripts/smoke-test.sh`. Run
 `bash scripts/test/test-prometheus-smoke.sh` to verify delayed recovery, persistent
 failure, unavailable/malformed diagnostics and timeout validation without a cluster.
 
-`delivery/scripts/render-limited-launch.py` includes the same-namespace Prometheus
-scrape peer in the API ingress policy. `scripts/test/test-limited-launch.py`
-asserts exact API/frontend peer selectors and ports to prevent broadening access.
+`delivery/scripts/render-limited-launch.py` lists the
+[connections between pods](../operations/access.md#network-policies) that production allows.
+`scripts/test/test-network-policies.py` compares the list with the labels, ports, Services and
+scrape annotations in the manifests, because a wrong label refuses a connection without an
+error. `scripts/test/rehearse-network-policies.py` measures every connection between stand-in
+pods on K3s in a disposable container; run it after a change to the list or to the K3s version:
+
+```bash
+BATTLEFIELD_APPLICATION_DIR=<application checkout> \
+  "$(./foundation/scripts/server.sh tools)/python" scripts/test/rehearse-network-policies.py
+```
 
 - `delivery/scripts/reconcile-network-policies.sh` applies only the separately rendered
   `network-policies.json`; `deploy-tunnel.sh` applies connector inputs with checksum
