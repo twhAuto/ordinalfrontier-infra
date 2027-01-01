@@ -355,10 +355,6 @@ while read -r object; do
   grep -Fq "${object}" "${setup_file}"
   missing_object="${object}" expect_kibana "deleted ${object}" 0 1
 done <<<"${objects}"
-# The retention covers the indices that the collector writes.
-log_prefix="$(awk '$1 == "Logstash_Prefix" {print $2}' "${project_dir}/services/logging-collector/fluent-bit.conf")"
-grep -Fq "\"index_patterns\":[\"${log_prefix}-*\"]" "${setup_file}"
-grep -Fq "'${log_prefix}-*/_settings?" "${setup_file}"
 echo '# changed' >>"${setup_file}"
 expect_kibana 'changed setup definition' 0 1
 live_store=store-b

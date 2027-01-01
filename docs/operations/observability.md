@@ -208,8 +208,10 @@ Open the job and choose **Build with Parameters**:
 - **verify** (default) changes nothing. It checks targets, metrics, dashboards, logs and
   traces, and compares the cluster with the manifests.
 - **plan** changes nothing either. It prints what an apply would create or change, the
-  programs it would restart, whose stored metrics or traces that clears, and each
-  version. `observability-plan.diff` holds the exact differences.
+  programs it would restart, whose stored metrics or traces that clears, each version,
+  and the [log retention](#storage-and-access-by-environment) when the Kibana setup
+  runs. `observability-plan.diff` holds the exact differences of the manifests, without
+  the setup job.
 - **apply** makes a fresh plan, waits up to ten minutes for the registered approver,
   applies the plan and runs the check. It refuses the plan when the cluster or `main`
   changed during the review.
