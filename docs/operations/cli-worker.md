@@ -5,7 +5,7 @@ isolated `battlefield-agent` VM. Three things must hold for those battles to run
 
 - The VM is running.
 - The host MCP bridge reaches the current AI gateway pod.
-- The worker holds the same `BATTLEFIELD_AGENT_SECRET` as production.
+- The worker holds the [secret](#secret-rotation) that production expects from it.
 
 The worker binary should also match the release production runs, so it speaks the
 same protocol as the gateway and supports current settings. Codex, Claude Code and
@@ -70,7 +70,7 @@ Apply repairs only what is needed:
 - **`install-host-units`:** installs `battlefield-cli-vm-start.service`, which starts the VM after libvirt and the host firewall are ready and retries for two minutes. It also installs `battlefield-mcp-bridge-watchdog.service`, which restarts the bridge after three failed gateway checks.
 - **`start-vm`:** starts the VM and waits for SSH.
 - **`restart-bridge`:** restarts `battlefield-mcp-bridge`. Its `kubectl port-forward` stays bound to the gateway pod it started with, so it stops working after every gateway rollout until restarted. The watchdog does this automatically once installed.
-- **`sync-worker-secret`:** replaces only the `BATTLEFIELD_AGENT_SECRET` line of `/etc/battlefield-agent/worker.env` with the value from the production `.env`, which Jenkins binds from its [`battlefield-production-application-env` credential](jenkins.md#production-application-configuration). It also updates the bootstrap ownership marker's fingerprint for that file and restarts `battlefield-worker`.
+- **`sync-worker-secret`:** replaces only the `BATTLEFIELD_AGENT_SECRET` line of `/etc/battlefield-agent/worker.env` with the [CLI worker's secret](#secret-rotation) from the production `.env`, which Jenkins binds from its [`battlefield-production-application-env` credential](jenkins.md#production-application-configuration). It [drains](#draining) the worker first, updates the bootstrap ownership marker's fingerprint for that file and restarts `battlefield-worker`.
 - **`restart-worker`:** restarts an inactive or unhealthy worker.
 - **`enable-worker`:** re-enables a worker that is running but disabled, so it survives a reboot.
 - **`resume-worker`:** resumes claims on a worker that an interrupted run left draining.
@@ -134,7 +134,7 @@ matches neither the registration nor the release is reported and never replaced.
 Restarting the worker cancels running decisions. Each reports its failure as the
 worker stops, so the engine falls back for that turn without waiting out the decision
 timeout.
-Before a restart for a new worker binary, CLI release or settings, the job waits
+Before a restart for a new secret, worker binary, CLI release or settings, the job waits
 until no CLI decision is running, for at most five minutes:
 
 - **Workers with drain support** serve `GET /status` on the
@@ -151,8 +151,7 @@ until no CLI decision is running, for at most five minutes:
   continues with the update. If the worker recovers just then, a decision that it claims
   before the job restarts it still falls back.
 
-Secret syncs and restarts of an unhealthy worker do not drain: such a worker cannot
-claim decisions.
+Restarts of an unhealthy worker do not drain: such a worker cannot claim decisions.
 
 `reach-guest` means the job cannot log in with the automation key. Run the
 authorization step, then plan again. A guest whose machine or hardware identity
@@ -237,11 +236,38 @@ the new release, then merge, promote and run `apply`.
 
 ## Secret rotation
 
-`BATTLEFIELD_AGENT_SECRET` in the production `.env` is the single source of truth.
-After rotating it and [updating the Jenkins credential](jenkins.md#production-application-configuration),
-start `battlefield-platform/delivery` (application pods) and then run `apply` on this
-job (CLI worker). The CLI bootstrap uses the same value, so its ownership checks stay
-consistent with the job's changes.
+The production `.env` is the single source of truth. It holds one secret for each agent:
+`BATTLEFIELD_CLI_AGENT_SECRET` for this worker and `BATTLEFIELD_AGENT_SECRET` for the agent
+in the cluster, each of which
+[reaches only its own jobs](https://github.com/twhAuto/autonomous_battlefield/blob/main/docs/architecture/system-architecture.md#worker-identity).
+In the guest, the worker reads its secret under the name `BATTLEFIELD_AGENT_SECRET`. When the
+production `.env` has neither this setting nor `BATTLEFIELD_PREVIOUS_CLI_AGENT_SECRET`, this
+job and the [CLI bootstrap](cli-bootstrap.md) use `BATTLEFIELD_AGENT_SECRET`, which a
+release with one shared secret expects.
+
+To replace the CLI worker's secret while it keeps working:
+
+1. In the production `.env`, move the present value to
+   `BATTLEFIELD_PREVIOUS_CLI_AGENT_SECRET`, and set `BATTLEFIELD_CLI_AGENT_SECRET` to the
+   output of `openssl rand -hex 32`.
+   [Update the Jenkins credential](jenkins.md#production-application-configuration).
+2. Start `battlefield-platform/delivery`. The AI gateway then accepts both values. The build
+   ends **unstable**, because the worker still has the earlier one.
+3. Run `apply` on this job, which gives the worker the new value, and then `verify`. Continue
+   only when `verify` reports no problem: it also checks that the worker has started since
+   the value was written.
+4. Remove `BATTLEFIELD_PREVIOUS_CLI_AGENT_SECRET`, update the credential and start the
+   delivery again. The earlier value stops working.
+
+Between steps 2 and 4 the worker can use either value, so nothing has to be undone when a
+step fails: repeat it. Only an `apply` that stops between writing `worker.env` and its
+fingerprint cannot be repeated. The job then reports a drifted `worker.env`, which needs a
+reviewed bootstrap change. When the value has leaked, leave the previous setting out and
+skip step 4: the worker is refused between the delivery and `apply`.
+
+The agent in the cluster gets its secret from the delivery. Replace it the same way with
+`BATTLEFIELD_AGENT_SECRET` and `BATTLEFIELD_PREVIOUS_AGENT_SECRET`, without step 3, and while
+no battle runs: an API job that runs during the delivery can fail.
 
 ## Delivery check
 

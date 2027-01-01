@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Rules for every file here: pinned images, distinct container ports, and no words of the game.
 
+The application's alerts are checked too, because their links lead to the runbooks here.
+
 Scripts, Ansible roles and Jenkins jobs must work for any application, so they may not name a
 model, a player role or a part of the game. Those values come from the application's own files.
 
 Requires kubectl for rendering, and PyYAML.
 """
 from collections import Counter
+import importlib.util
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -18,6 +22,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 PINNED = re.compile(r'[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}')
 IMAGE = re.compile(r'''^(?:[A-Z0-9_]+_IMAGE=|[ -]*image:[ ]+)["']?([^\s"']*)''', re.M)
+RUNBOOKS = 'docs/operations/incident-runbooks.md'
+RUNBOOK = re.compile(rf'https://github\.com/twhAuto/ordinalfrontier-infra/blob/main/{re.escape(RUNBOOKS)}#(.+)')
 AUTOMATION = re.compile(r'scripts/(?!test/|review/)|(?:foundation|services|delivery)/')
 # Whole words, also inside names such as MANAGED_PLAYERS. The CLIs that this repository installs
 # are programs, so "claude" alone is not a model. "Scenario" is the word for a load test, and
@@ -38,6 +44,24 @@ def unpinned(text):
 
 def game_words(path, text):
     return sorted({word.lower() for word in GAME_WORD.findall(text)}) if AUTOMATION.match(path) else []
+
+
+def broken_runbooks(rules, guide):
+    """The alerts whose link does not lead to a heading of the guide.
+
+    An alert without a link passes, because older releases have none. The application's own tests
+    require one.
+    """
+    spec = importlib.util.spec_from_file_location('doc_links', ROOT / 'scripts/test/test-doc-links.py')
+    doc_links = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(doc_links)
+    headings, found = doc_links.anchors(guide), []
+    for rule in (rule for group in yaml.safe_load(rules)['groups'] for rule in group['rules']):
+        link = rule.get('annotations', {}).get('runbook_url')
+        target = RUNBOOK.fullmatch(link or '')
+        if link and not (target and target[1] in headings):
+            found.append((rule['alert'], link))
+    return found
 
 
 def repeated_ports(manifests):
@@ -90,7 +114,22 @@ class RuleTests(unittest.TestCase):
         self.assertEqual([], repeated_ports(workload('Deployment', {'containerPort': 53}, {'containerPort': 53, 'protocol': 'UDP'})))
 
 
+    def test_an_alert_links_to_a_heading(self):
+        base = 'https://github.com/twhAuto/ordinalfrontier-infra/blob/main/'
+        links = {'Good': f'{base}{RUNBOOKS}#what-to-do', 'NoHeading': f'{base}{RUNBOOKS}#gone', 'NoSection': base + RUNBOOKS,
+                 'OtherGuide': base + 'docs/operations/access.md#what-to-do', 'Elsewhere': 'https://example.com/guide.md#what-to-do', 'None': None}
+        rules = yaml.safe_dump({'groups': [{'rules': [{'record': 'ratio'}] + [
+            {'alert': name, 'annotations': {'runbook_url': link} if link else {}} for name, link in links.items()]}]})
+        self.assertEqual(['NoHeading', 'NoSection', 'OtherGuide', 'Elsewhere'],
+                         [name for name, _ in broken_runbooks(rules, '# Guide\n\n## What to do\n')])
+
+
 class RepositoryTests(unittest.TestCase):
+    def test_alerts_of_the_application_link_to_runbooks_here(self):
+        application = Path(os.environ.get('BATTLEFIELD_APPLICATION_DIR', ROOT))
+        rules = (application / 'infra/deploy/base/application-monitoring/alerts.yml').read_text()
+        self.assertEqual([], broken_runbooks(rules, (ROOT / RUNBOOKS).read_text()))
+
     def test_images_are_pinned(self):
         # Images of the application are replaced with signed digests when it is deployed.
         files = tracked('scripts/ci/tool-versions.env', *(f'{folder}/*.{ending}' for folder in ('delivery', 'environments', 'services')
