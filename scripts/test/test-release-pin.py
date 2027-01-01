@@ -199,6 +199,8 @@ class ReleasePinTests(unittest.TestCase):
                 body = json.loads(calls[0])[-1]
                 self.assertIn(expected, body)
                 self.assertEqual('`battlefield-platform/cli` with `apply`' in body, 'Both' not in expected)
+                # The pins do not show what the worker runs, so no message may claim to know.
+                self.assertRegex(body, 'unless the worker already runs|a CLI worker of the release pinned before|refuses a CLI worker of another protocol')
                 shutil.rmtree(remote)
                 shutil.rmtree(self.tmp / 'work')
                 self.git('remote', 'remove', 'origin')

@@ -58,7 +58,7 @@ current_protocol="$(task_protocol "${current_revision}")"
 protocol="$(task_protocol "${revision}")"
 update="\`battlefield-platform/cli\` with \`apply\`"
 if [[ -z "${current_protocol}" || -z "${protocol}" ]]; then
-  worker="The task protocol of the two releases could not be compared, because \`${application_task_protocol}\` does not state it in both. If it differs, the CLI worker stops until you run ${update} after the delivery."
+  worker="The task protocol of the two releases could not be compared, because \`${application_task_protocol}\` does not state it in both. The AI gateway refuses a CLI worker of another protocol than this release has; then run ${update} after the delivery."
 elif [[ "${current_protocol}" != "${protocol}" ]]; then
   worker="**The CLI worker must follow.** The task protocol is ${protocol} in this release and ${current_protocol} in the one pinned before, and the AI gateway refuses a worker of another protocol. Run ${update} right after the delivery. Until then, CLI models answer nothing, unless the worker already runs a release with protocol ${protocol}."
 else
