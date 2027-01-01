@@ -24,7 +24,7 @@ PINNED = re.compile(r'[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}'
 IMAGE = re.compile(r'''^(?:[A-Z0-9_]+_IMAGE=|[ -]*image:[ ]+)["']?([^\s"']*)''', re.M)
 RUNBOOKS = 'docs/operations/incident-runbooks.md'
 RUNBOOK = re.compile(rf'https://github\.com/twhAuto/ordinalfrontier-infra/blob/main/{re.escape(RUNBOOKS)}#(.+)')
-AUTOMATION = re.compile(r'scripts/(?!test/|review/)|(?:foundation|services|delivery)/')
+AUTOMATION = re.compile(r'scripts/(?!test/)|(?:foundation|services|delivery)/')
 # Whole words, also inside names such as MANAGED_PLAYERS. The CLIs that this repository installs
 # are programs, so "claude" alone is not a model. "Scenario" is the word for a load test, and
 # nftables calls its own configuration a ruleset.
