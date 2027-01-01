@@ -76,8 +76,9 @@ new connection between pods needs an entry there, also when only monitoring uses
 the sender sees a refused connection or a timeout, and a scrape target goes unhealthy.
 
 - **The list covers direct connections.** Every pod in the cluster can still open Kibana and
-  Grafana through the Envoy gateway, and Kibana has no sign-in. So the policies protect the
-  database and Elasticsearch itself, but do not hide the logs from a pod.
+  Grafana through the Envoy gateway, and Kibana has no sign-in. Through Kibana a pod can read the
+  logs, delete them and change how long they are kept, although it cannot connect to Elasticsearch
+  itself.
 - **Node traffic is not limited.** Health probes, `kubectl port-forward` and `kubectl exec` work
   for every pod, and so does the AI worker's bridge, which is a port forward.
 - **Ports, not paths.** Prometheus can open the API's whole port, so the application's sign-in

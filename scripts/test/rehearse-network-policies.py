@@ -50,8 +50,10 @@ class Cluster:
         return run('docker', 'exec', '-i', self.container, 'kubectl', *arguments, **options)
 
     def start(self):
-        self.container = run('docker', 'run', '--detach', '--privileged', K3S, 'server',
+        # Created first, so that the ID is known to remove() before anything runs.
+        self.container = run('docker', 'create', '--privileged', K3S, 'server',
                              '--disable=traefik,servicelb,metrics-server,local-storage').strip()
+        run('docker', 'start', self.container)
         deadline = time.monotonic() + 120
         while 'default' not in self.kubectl('get', 'serviceaccount', '--output=name', check=False):
             if time.monotonic() > deadline:
