@@ -7,14 +7,13 @@ artifacts/image-rejection/registry.json, which Jenkins keeps with the build.
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
-from pathlib import Path
 import shlex
 import shutil
 import subprocess
 import tempfile
 import unittest
 
-from signed_images import OTHER_REVISION, REPOSITORY, REVISION, ROOT, SignedImages
+from signed_images import AI_MANIFEST, OTHER_REVISION, REPOSITORY, REVISION, ROOT, SignedImages
 
 SCRIPT = ROOT / 'delivery/scripts/verify-registry-images.sh'
 REPORT = ROOT / 'artifacts/image-rejection/registry.json'
@@ -38,37 +37,35 @@ CASES = {
     'signed for another commit': ('accepted', OTHER_REVISION, 'no matching signatures: missing or incorrect annotation'),
     'attestation missing': ('attestation-missing', REVISION, 'none of the attestations matched the predicate type: cyclonedx'),
     'attestation changed': ('attestation-changed', REVISION, 'none of the attestations matched the predicate type: slsaprovenance'),
-    'attestation of another image': ('attestation-of-another-image', REVISION, 'provided artifact digest does not match any digest in statement'),
+    'attestation of another image': ('attestation-of-another-image', REVISION, f'none of the attestations matched the predicate type: {AI_MANIFEST}'),
 }
+
+
+def verify(images, reference, revision):
+    with tempfile.TemporaryDirectory(dir=images.directory) as reports:
+        return subprocess.run(['bash', str(SCRIPT), reference], capture_output=True, text=True, env=images.env | {
+            'PATH': f"{images.directory / 'bin'}:{os.environ['PATH']}", 'COSIGN_PUBLIC_KEY_FILE': str(images.public_key),
+            'VERIFY_ARTIFACT_DIR': reports, 'BACKEND_IMAGE_REVISION': revision})
 
 
 class ImageRejectionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        directory = tempfile.TemporaryDirectory(prefix='image-rejection-')
-        cls.addClassCleanup(directory.cleanup)
-        cls.directory = Path(directory.name)
-        cls.images = cls.enterClassContext(SignedImages(cls.directory))
-        digests = cls.images.prepare()
-        docker = cls.directory / 'bin/docker'
-        docker.write_text(DOCKER % (shlex.quote(str(cls.directory / 'trust')), shlex.quote(shutil.which('docker'))))
-        docker.chmod(0o755)
-        # The tag names the good image, so nothing but the form of that reference is wrong.
-        references = {name: cls.images.reference(digest) for name, digest in digests.items()} | {'tag': f'{cls.images.address}/{REPOSITORY}:accepted'}
-        with ThreadPoolExecutor() as pool:
-            good = pool.submit(cls.verify, references['accepted'], REVISION)
-            bad = {case: pool.submit(cls.verify, references[image], revision) for case, (image, revision, _) in CASES.items()}
-        cls.good, cls.bad = good.result(), {case: result.result() for case, result in bad.items()}
+        # Everything that needs the containers happens in this block: an interrupted unittest skips its own cleanup.
+        with tempfile.TemporaryDirectory(prefix='image-rejection-') as directory, SignedImages(directory) as images:
+            digests = images.prepare()
+            docker = images.directory / 'bin/docker'
+            docker.write_text(DOCKER % (shlex.quote(str(images.directory / 'trust')), shlex.quote(shutil.which('docker'))))
+            docker.chmod(0o755)
+            # The tag names the good image, so nothing but the form of that reference is wrong.
+            references = {name: images.reference(digest) for name, digest in digests.items()} | {'tag': f'{images.address}/{REPOSITORY}:accepted'}
+            with ThreadPoolExecutor() as pool:
+                good = pool.submit(verify, images, references['accepted'], REVISION)
+                bad = {case: pool.submit(verify, images, references[image], revision) for case, (image, revision, _) in CASES.items()}
+            cls.good, cls.bad = good.result(), {case: result.result() for case, result in bad.items()}
         REPORT.parent.mkdir(parents=True, exist_ok=True)
         REPORT.write_text(json.dumps([{'case': case, 'refused': result.returncode != 0, 'expected_reason': CASES[case][2], 'output': result.stderr.splitlines()}
                                       for case, result in cls.bad.items()], indent=2) + '\n')
-
-    @classmethod
-    def verify(cls, reference, revision):
-        with tempfile.TemporaryDirectory(dir=cls.directory) as reports:
-            return subprocess.run(['bash', str(SCRIPT), reference], capture_output=True, text=True, env=cls.images.env | {
-                'PATH': f"{cls.directory / 'bin'}:{os.environ['PATH']}", 'COSIGN_PUBLIC_KEY_FILE': str(cls.images.public_key),
-                'VERIFY_ARTIFACT_DIR': reports, 'BACKEND_IMAGE_REVISION': revision})
 
     def test_the_good_image_passes(self):
         # Without this, a broken registry would look like a refusal of every image.

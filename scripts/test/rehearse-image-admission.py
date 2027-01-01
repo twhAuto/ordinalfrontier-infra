@@ -17,7 +17,7 @@ import tempfile
 import time
 import urllib.request
 
-from signed_images import REPOSITORY, ROOT, TOOLS, SignedImages, run
+from signed_images import AI_MANIFEST, PROVENANCE, REPOSITORY, ROOT, SBOM, TOOLS, SignedImages, run
 
 REPORT = ROOT / 'artifacts/image-rejection/admission.json'
 POLICY = 'battlefield-verified-images'
@@ -26,9 +26,9 @@ CASES = {
     'unsigned image': ('unsigned', '@', 'no signatures found'),
     'tag of an unsigned image': ('unsigned', ':', 'no signatures found'),
     'signed with another key': ('other-key', '@', 'no matching signatures: error verifying bundle: comparing public key PEMs'),
-    'attestation missing': ('attestation-missing', '@', 'not found for predicate type https://cyclonedx.org/bom'),
-    'attestation changed': ('attestation-changed', '@', 'not found for predicate type https://slsa.dev/provenance/v0.2'),
-    'attestation of another image': ('attestation-of-another-image', '@', 'no matching subject digest found'),
+    'attestation missing': ('attestation-missing', '@', 'not found for predicate type ' + SBOM),
+    'attestation changed': ('attestation-changed', '@', 'not found for predicate type ' + PROVENANCE),
+    'attestation of another image': ('attestation-of-another-image', '@', 'not found for predicate type ' + AI_MANIFEST),
 }
 # Kyverno trusts the log of this test, not the public one. The policy itself stays as it is.
 TRUST_TEST_LOG = {'spec': {'template': {'spec': {

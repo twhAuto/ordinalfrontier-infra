@@ -65,8 +65,7 @@ class SignedImages:
         self.env['DOCKER_CONFIG'] = str(self.directory / 'docker')
 
     def __enter__(self):
-        # A stopped build sends SIGTERM, and the containers must go then as well.
-        signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+        signal.signal(signal.SIGTERM, self.stop)
         try:
             self.start()
         except BaseException:
@@ -75,8 +74,13 @@ class SignedImages:
         return self
 
     def __exit__(self, *_):
-        for container in self.containers:
-            subprocess.run(['docker', 'rm', '--force', container], env=self.env, capture_output=True, check=False)
+        if self.containers:
+            subprocess.run(['docker', 'rm', '--force', *self.containers], env=self.env, capture_output=True, check=False)
+
+    def stop(self, *_):
+        """Jenkins stops a build with SIGTERM and soon after with SIGKILL, so the containers go before anything else."""
+        self.__exit__()
+        sys.exit(143)
 
     def serve(self, port, *arguments):
         container = run('docker', 'run', '--detach', '--rm', '--publish', f'127.0.0.1::{port}', *arguments, env=self.env)
@@ -153,74 +157,72 @@ class SignedImages:
     def reference(self, digest):
         return f'{self.address}/{REPOSITORY}@{digest}'
 
-    def publish(self, digest, layout, attested=True, signer='trusted'):
+    def publish(self, digest, layout, signer='trusted'):
         """Attest an image with the trusted key, and sign it with the key of `signer`, if any."""
         options = (*layout, '--use-signing-config=false', '--rekor-url', self.log, '--yes', '--key')
         reference = self.reference(digest)
-        for number, (kind, _) in enumerate(PREDICATES.values() if attested else ()):
+        for number, (kind, _) in enumerate(PREDICATES.values()):
             self.cosign('attest', *options, '/work/keys/trusted/cosign.key', '--type', kind, '--predicate', f'/work/predicates/{number}.json', reference)
         if signer:
             self.cosign('sign', *options, f'/work/keys/{signer}/cosign.key', '--annotations', f'revision={REVISION}', reference)
 
-    def edit_attestations(self, digest, kind, edit):
-        """Replace the signed bytes of one type of attestation, in both layouts, with what `edit` returns; None removes it."""
+    def bundles(self, tag):
+        """(index entry, manifest) of each bundle that the registry lists for an image."""
+        return [(entry, self.read('manifests/' + entry['digest'])) for entry in self.read(f'manifests/{tag}')['manifests']]
+
+    def edit_attestations(self, digest, kind, edit, source=None):
+        """Replace one type of attestation of an image, in both layouts.
+
+        It becomes the one of `source`, by default the same image, with the signed bytes that `edit` returns; None leaves it out.
+        """
+        tag, source_tag = (name.replace(':', '-') for name in (digest, source or digest))
+        found = 0
+
         def edited(envelope):
+            nonlocal found
+            found += 1
             payload = edit(base64.b64decode(envelope['payload']))
             return None if payload is None else envelope | {'payload': base64.b64encode(payload).decode()}
 
-        tag, found = digest.replace(':', '-'), 0
-        attestations, layers = self.read(f'manifests/{tag}.att'), []
-        for layer in attestations['layers']:
-            if layer['annotations']['predicateType'] == kind:
-                found += 1
-                envelope = edited(self.read('blobs/' + layer['digest']))
-                if envelope is None:
-                    continue
-                layer |= self.push_blob(encode(envelope))
-            layers.append(layer)
+        attestations = self.read(f'manifests/{tag}.att')
+        layers = [layer for layer in attestations['layers'] if layer['annotations']['predicateType'] != kind]
+        for layer in self.read(f'manifests/{source_tag}.att')['layers']:
+            if layer['annotations']['predicateType'] == kind and (envelope := edited(self.read('blobs/' + layer['digest']))):
+                layers.append(layer | self.push_blob(encode(envelope)))
         self.push_manifest(attestations | {'layers': layers}, tag + '.att')
 
-        index, manifests = self.read(f'manifests/{tag}'), []
-        for entry in index['manifests']:
-            manifest = self.read('manifests/' + entry['digest'])
-            if manifest['annotations']['dev.sigstore.bundle.predicateType'] == kind:
-                found += 1
+        def is_kind(manifest):
+            return manifest['annotations']['dev.sigstore.bundle.predicateType'] == kind
+
+        own = self.bundles(tag)
+        entries = [entry for entry, manifest in own if not is_kind(manifest)]
+        for entry, manifest in self.bundles(source_tag):
+            if is_kind(manifest):
                 bundle = self.read('blobs/' + manifest['layers'][0]['digest'])
-                bundle['dsseEnvelope'] = edited(bundle['dsseEnvelope'])
-                if bundle['dsseEnvelope'] is None:
-                    continue
-                manifest['layers'][0] |= self.push_blob(encode(bundle))
-                entry |= self.push_manifest(manifest)
-            manifests.append(entry)
-        self.push_manifest(index | {'manifests': manifests}, tag)
+                if envelope := edited(bundle['dsseEnvelope']):
+                    manifest['layers'][0] |= self.push_blob(encode(bundle | {'dsseEnvelope': envelope}))
+                    entries.append(entry | self.push_manifest(manifest | {'subject': own[0][1]['subject']}))
+        self.push_manifest(self.read(f'manifests/{tag}') | {'manifests': entries}, tag)
         if found != 2:
             raise RuntimeError(f'Expected {kind} in both layouts, found {found}')
 
-    def copy_attestations(self, source, target):
-        """Present the attestations of one image as those of another."""
-        source_tag, target_tag = (digest.replace(':', '-') for digest in (source, target))
-        self.push_manifest(self.read(f'manifests/{source_tag}.att'), target_tag + '.att')
-        size = len(self.request('GET', f'manifests/{target}'))
-        index = self.read(f'manifests/{source_tag}')
-        for entry in index['manifests']:
-            manifest = self.read('manifests/' + entry['digest'])
-            manifest['subject'] |= {'digest': target, 'size': size}
-            entry |= self.push_manifest(manifest)
-        self.push_manifest(index, target_tag)
-
     def prepare(self):
         """Publish a good image, and bad ones with a single fault each; returns their digests."""
-        evidence = {'accepted': {}, 'unsigned': {'signer': None}, 'other-key': {'signer': 'other'}, 'attestation-missing': {}, 'attestation-changed': {},
-                    'attestation-of-another-image': {'attested': False}}
-        images = {name: self.push_image(name) for name in evidence}
+        signers = {'accepted': 'trusted', 'unsigned': None, 'other-key': 'other', 'attestation-missing': 'trusted', 'attestation-changed': 'trusted',
+                   'attestation-of-another-image': 'trusted'}
+        images = {name: self.push_image(name) for name in signers}
         with ThreadPoolExecutor() as pool:
             # The two layouts of one image are separate entries in the registry, so they do not overwrite each other.
-            for published in [pool.submit(self.publish, images[name], layout, **options)
-                              for name, options in evidence.items() for layout in LAYOUTS]:
+            for published in [pool.submit(self.publish, images[name], layout, signer) for name, signer in signers.items() for layout in LAYOUTS]:
                 published.result()
-        # Writing evidence back unchanged must not break it, or the next two cases would prove nothing.
-        self.edit_attestations(images['accepted'], PROVENANCE, lambda payload: payload)
+
+        def unchanged(payload):
+            return payload
+
+        # Writing evidence back unchanged must not break it, or the other edits would prove nothing. Each type has one bad
+        # case, so a check that stops asking for a type accepts that image.
+        self.edit_attestations(images['accepted'], PROVENANCE, unchanged)
         self.edit_attestations(images['attestation-missing'], SBOM, lambda _: None)
         self.edit_attestations(images['attestation-changed'], PROVENANCE, lambda payload: payload.replace(b'builder.test', b'attacker.test'))
-        self.copy_attestations(images['accepted'], images['attestation-of-another-image'])
+        self.edit_attestations(images['attestation-of-another-image'], AI_MANIFEST, unchanged, source=images['accepted'])
         return images

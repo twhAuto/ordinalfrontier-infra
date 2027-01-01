@@ -102,6 +102,10 @@ anything, and the Kyverno policy checks it again when the cluster creates a Pod:
 | Named by a tag | Refused | Checked like a digest, and the Pod gets the digest that the tag had at that moment |
 | Signed for another commit than the release names | Refused | Not compared: the policy does not know the expected commit |
 
+The two checks read different copies of the attestations, which
+[deployment](deployment.md#verified-registry-delivery) describes. If only one copy is missing or
+changed, the check that reads the other copy can still accept the image.
+
 The webhook allows 30 seconds per request to fetch registry signatures and attestations
 (`webhookConfiguration.timeoutSeconds`). Verification stays enforced with
 `failurePolicy: Fail`; the timeout never waives missing or invalid evidence.
@@ -109,7 +113,8 @@ The webhook allows 30 seconds per request to fetch registry signatures and attes
 Two tests prove the refusals, each with its reason, on images signed with throw-away keys:
 
 - `scripts/test/test-image-rejection.py` runs the delivery check. It is part of
-  `test-infra.sh`, so every pull request runs it, and Jenkins keeps its report with the build.
+  `test-infra.sh`, so every pull request into `main` runs it, and Jenkins keeps its report
+  with the build.
 - `scripts/test/rehearse-image-admission.py` runs the policy on its own disposable kind
   cluster, with the Kyverno version for kind and the one for K3s. It takes several minutes and
   no job runs it. Run it after a change to the policy, to either Kyverno version or to how
