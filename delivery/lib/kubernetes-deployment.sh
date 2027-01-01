@@ -612,9 +612,6 @@ EOF
 
   application_update_started=1
   cluster_deploy_kube apply -k "${rollout_overlays}/application"
-  # The agents reach the gateway under this name until a release gives them its own.
-  cluster_deploy_kube apply --namespace "${namespace}" \
-    -f "${project_dir}/delivery/transition/ai-gateway-alias-service.yaml"
   if [[ "${force_restart}" == "1" ]] || deployment_component_selected infrastructure; then
     cluster_deploy_kube rollout restart \
       deployment/battlefield-api \
@@ -630,6 +627,8 @@ EOF
       --namespace "${namespace}" \
       --timeout="${rollout_timeout}"
   done
+  # Agents from before the rollout may still use the AI gateway's earlier Service.
+  cluster_deploy_kube delete service/battlefield-mcp --namespace "${namespace}" --ignore-not-found
   application_update_started=0
 }
 

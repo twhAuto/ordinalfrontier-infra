@@ -384,29 +384,40 @@ if kill -0 "$(cat "${test_dir}/rollout-pid")" 2>/dev/null; then
   exit 1
 fi
 
-# The agents need the alias Service to become ready, so it is there before the rollout is awaited.
-(
-  : >"${test_dir}/app-calls"
-  deployment_components_select application deployment
-  namespace=battlefield
-  rollout_timeout=30s
-  force_restart=0
-  image_tag=test
-  current_backend_image=""
-  runtime_dir="${test_dir}"
-  rollout_overlays=""
-  declare -A previous_revisions=()
-  cluster_deploy_kube() { printf '%s\n' "$*" >>"${test_dir}/app-calls"; }
-  cluster_deploy_application >/dev/null
-)
-python3 - "${test_dir}/app-calls" <<'CHECK'
+# The AI gateway's earlier Service goes only after every new pod is ready.
+for ready in 1 0; do
+  set +e
+  (
+    set -e
+    : >"${test_dir}/app-calls"
+    deployment_components_select application deployment
+    namespace=battlefield
+    rollout_timeout=30s
+    force_restart=0
+    image_tag=test
+    current_backend_image=""
+    runtime_dir="${test_dir}"
+    rollout_overlays=""
+    declare -A previous_revisions=()
+    cluster_deploy_kube() {
+      printf '%s\n' "$*" >>"${test_dir}/app-calls"
+      [[ "${ready}" == 1 || "$1 $2 $3" != 'rollout status deployment/battlefield-agent' ]]
+    }
+    cluster_deploy_application >/dev/null
+  )
+  status=$?
+  set -e
+  python3 - "${test_dir}/app-calls" "${ready}" "${status}" <<'CHECK'
 import sys
-calls = open(sys.argv[1]).read().splitlines()
-alias = [i for i, c in enumerate(calls) if c.startswith('apply --namespace battlefield -f ') and c.endswith('/delivery/transition/ai-gateway-alias-service.yaml')]
-apply_k = next(i for i, c in enumerate(calls) if c.startswith('apply -k '))
-waiting = next(i for i, c in enumerate(calls) if c.startswith('rollout status '))
-assert len(alias) == 1 and apply_k < alias[0] < waiting, calls
+calls, ready, status = open(sys.argv[1]).read().splitlines(), sys.argv[2] == '1', sys.argv[3]
+removed = [i for i, c in enumerate(calls) if c.startswith('delete service/battlefield-mcp ')]
+waited = [i for i, c in enumerate(calls) if c.startswith('rollout status ')]
+if ready:
+    assert status == '0' and len(removed) == 1 and max(waited) < removed[0], calls
+else:
+    assert status != '0' and not removed, calls
 CHECK
+done
 
 echo "Kind deployment staging, rendering, and rollout checks passed."
 
