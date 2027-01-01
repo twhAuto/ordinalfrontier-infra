@@ -2,7 +2,7 @@
   "annotations": {
     "list": []
   },
-  "description": "Kubernetes workload state from kube-state-metrics and pod resource usage from kubelet cAdvisor for the battlefield namespace.",
+  "description": "Kubernetes workload state from kube-state-metrics and pod resource usage from kubelet cAdvisor for the battlefield namespace, with the public tunnel's requests.",
   "editable": false,
   "graphTooltip": 1,
   "panels": [
@@ -750,6 +750,87 @@
       ],
       "title": "Pod network throughput",
       "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "battlefield-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisCenteredZero": true,
+            "axisColorMode": "text",
+            "axisLabel": "Requests per second",
+            "axisPlacement": "auto",
+            "drawStyle": "line",
+            "fillOpacity": 15,
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "pointSize": 5,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            }
+          },
+          "decimals": 3,
+          "min": 0,
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 29
+      },
+      "id": 12,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "editorMode": "code",
+          "expr": "sum(rate(cloudflared_tunnel_total_requests{component=\"tunnel\"}[5m]))",
+          "legendFormat": "all requests",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "editorMode": "code",
+          "expr": "sum by (status_code) (rate(cloudflared_tunnel_response_by_code{component=\"tunnel\"}[5m]))",
+          "legendFormat": "{{status_code}}",
+          "range": true,
+          "refId": "B"
+        },
+        {
+          "editorMode": "code",
+          "expr": "sum(rate(cloudflared_tunnel_request_errors{component=\"tunnel\"}[5m]))",
+          "legendFormat": "refused, failed or cancelled",
+          "range": true,
+          "refId": "C"
+        }
+      ],
+      "title": "Public tunnel requests",
+      "type": "timeseries",
+      "description": "Requests that reach the cluster through the Cloudflare tunnel, by the status the application answered. Refused, failed or cancelled counts requests without such an answer: Access validation refused them, the application could not be reached, or the visitor left. Empty where no tunnel runs."
     }
   ],
   "refresh": "15s",

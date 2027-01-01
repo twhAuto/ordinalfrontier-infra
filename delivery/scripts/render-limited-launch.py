@@ -45,7 +45,8 @@ def render(args):
     cm = {'apiVersion': 'v1', 'kind': 'ConfigMap', 'metadata': {'name': 'battlefield-tunnel'}, 'data': {'config.yml': json.dumps(config)}}
     deployment = {'apiVersion': 'apps/v1', 'kind': 'Deployment', 'metadata': {'name': 'battlefield-tunnel'}, 'spec': {
         'replicas': 2, 'selector': {'matchLabels': {'app': 'battlefield-tunnel'}},
-        'template': {'metadata': {'labels': {'app': 'battlefield-tunnel'}, 'annotations': {
+        'template': {'metadata': {'labels': {'app': 'battlefield-tunnel', 'app.kubernetes.io/component': 'tunnel'}, 'annotations': {
+            'prometheus.io/scrape': 'true', 'prometheus.io/port': '2000', 'prometheus.io/path': '/metrics',
             'checksum/config': hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest(),
             'checksum/credentials': getattr(args, 'credential_checksum', '')}}, 'spec': {
             'automountServiceAccountToken': False,
