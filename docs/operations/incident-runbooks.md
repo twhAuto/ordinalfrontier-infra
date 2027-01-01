@@ -19,15 +19,17 @@ in the game.
 
 ## Before you change anything
 
-Work on the host, signed in as the registered operator, and select the cluster:
+Work on the host in this repository, signed in as the registered operator, and select the
+cluster for `kubectl` and for `delivery/scripts/ai-policy.sh`:
 
 ```bash
-export KUBECONFIG="$HOME/.config/autonomous-battlefield/production/kubeconfig"
+export DEPLOY_ENV=production BATTLEFIELD_POSTGRES_POD=battlefield-postgres-0
+export KUBECONFIG="$HOME/.config/autonomous-battlefield/$DEPLOY_ENV/kubeconfig"
 kubectl get pods --namespace battlefield --output wide
 ```
 
-On a local cluster use `dev` in place of `production`. The SQL in this guide only reads.
-Run it through this function, which refuses writes and stops a slow query:
+On a local cluster use `dev` in place of `production`. Run the SQL of this guide through this
+function. It cannot change a row, and it stops a slow query:
 
 ```bash
 readonly_sql() {
@@ -40,8 +42,9 @@ readonly_sql <<<'SELECT now();'
 
 A restart deletes the pod's own log, and replacing the Prometheus or Tempo pod deletes its
 metrics or traces. [Save the evidence](#save-evidence-and-escalate) before you restart
-anything. If a delivery ran shortly before the problem, read its build log first: a failed
-one [rolls back by itself](jenkins.md#rollback).
+anything. If a delivery ran shortly before the problem, read its build log first. A failed
+one [restores the previous images](jenkins.md#rollback) only when the recovery record allows
+it, and the log says whether it did.
 
 ## A metrics target is down
 
@@ -63,7 +66,7 @@ component and the pod.
    | `OOMKilled` or repeated restarts | Save the previous log. For PostgreSQL continue at [the database](#the-database-is-saturated); otherwise correct the limit or the cause in a release |
    | `configuration_load_failed` or `database_connect_retry` in the log | The settings or the database are the cause, not the pod. Continue at [the API](#the-api-returns-errors) |
    | `ImagePullBackOff`, or a Kyverno message in the events | Follow the [supply-chain runbook](supply-chain-runbook.md) |
-   | The pod is ready and only the scrape fails | Run `verify` of the [monitoring job](observability.md#change-production-monitoring), which checks targets and network rules |
+   | The pod is ready and only the scrape fails | Read the target's error on the [targets page](observability.md#run-the-local-stack) of Prometheus. A timeout points at a network policy: read the pod's with `kubectl describe networkpolicy --namespace battlefield`. A delivery sets them, not the monitoring job |
 
 3. It worked when `up{job="battlefield-pods"}` is 1 for every pod.
 
@@ -88,13 +91,20 @@ Cloudflare 502, do not count here; see [tunnel operations](access.md#tunnel-oper
 
    | Finding | Do |
    | --- | --- |
-   | Every route fails, and API pods are not ready | The API is ready only while PostgreSQL answers. Continue at [the database](#the-database-is-saturated) |
+   | API pods are not ready, and their log has `access_keys_load_failed` | They never loaded the sign-in keys. Look up the code in [diagnose an origin 401](access.md#diagnose-an-origin-401) |
+   | API pods are not ready for another reason | The API is ready only while PostgreSQL answers. Continue at [the database](#the-database-is-saturated) |
    | The errors name a cancelled statement | Continue at [the database](#the-database-is-saturated) |
    | Errors on sign-in only | [Diagnose an origin 401](access.md#diagnose-an-origin-401) |
-   | One route fails since a delivery | [Pin the previous release](jenkins.md#release-pin) |
+   | One route fails since a delivery | [Pin the previous release](jenkins.md#release-pin). Delivery refuses it if the database has a newer migration: then correct the fault in a new release, or see [database-aware rollback](k3s-delivery.md#database-aware-rollback) |
 
-3. It worked when the query stops growing. The slow alert looks at six hours, so it can stay
-   on for a while after the cause is gone.
+3. It worked when the failing route answers again and has no new errors. Use the route, then run
+   the query with `[5m]` in place of `[1h]`: only codes below 500 may grow.
+
+   ```promql
+   sum by (route, code) (increase(battlefield_http_server_requests_total{component="api"}[5m]))
+   ```
+
+   The slow alert looks at six hours, so it can stay on for a while after the cause is gone.
 
 ## Battles stall or fail
 
@@ -176,7 +186,7 @@ too long, which shows as `SQLSTATE 57014` in the logs and as `battle_requeued_af
 
    | Finding | Do |
    | --- | --- |
-   | One session blocks others, and it is an operator's or a migration's | Ask who runs it. To end it, run `SELECT pg_terminate_backend(<pid>);`. Its open transaction is undone |
+   | One session blocks others, and it is an operator's or a migration's | Ask who runs it, or [end it](#end-a-blocking-session) |
    | A load test runs | Stop its Jenkins build |
    | The processor is at its limit without a load test | Fewer battles help, more API pods do not. Raise the limit in the manifest and deliver |
    | `FATAL: sorry, too many clients` | Compare the sessions per login with the pool sizes of the game's [settings](https://github.com/twhAuto/autonomous_battlefield/blob/main/backend/config.yaml), times the pods |
@@ -188,6 +198,16 @@ too long, which shows as `SQLSTATE 57014` in the logs and as `battle_requeued_af
 
 3. It worked when no session waits for a lock, `battlefield_engine_worker_ready` is 1 and
    `/readyz` of every API pod answers 200, which makes the pods ready.
+
+### End a blocking session
+
+This interrupts somebody's work and undoes its open transaction. `readonly_sql` does not prevent
+it. Run the blocking query again right before, and take the number in the column **`blocker`**,
+not `pid`, which is a session that waits:
+
+```sql
+SELECT pg_terminate_backend(<blocker>);
+```
 
 ## Model work waits
 
@@ -255,8 +275,9 @@ decision window until its deadline.
    | The same on every profile | Look for the cause here first: the network of the agent and of the virtual machine, and [model work](#model-work-waits) |
    | Running battles must not wait any longer, or costs run away | `delivery/scripts/ai-policy.sh stop`. Every model decision then falls back at once |
 
-3. It worked when new tasks of the profile end as `succeeded`. Undo what you switched off:
-   give the profile its roles back, or run `delivery/scripts/ai-policy.sh start`.
+3. When the cause is gone, undo what you switched off: give the profile its roles back, or run
+   `delivery/scripts/ai-policy.sh start`. Then ask for one faction background with that profile.
+   It worked when its task ends as `succeeded`.
 
 ## Save evidence and escalate
 
@@ -289,14 +310,9 @@ Then open a ticket with:
 One person runs production, so there is nobody to hand over to. Escalate by making the
 situation safe and stopping there, when:
 
-- data could be damaged or lost. Stop everything that writes, and keep the volume. The next
-  delivery starts it again. A [backup taken before a migration](jenkins.md#production-delivery)
-  can be restored, but everything after it is lost:
-
-  ```bash
-  kubectl scale --namespace battlefield --replicas 0 \
-    deployment/battlefield-api deployment/battlefield-engine deployment/battlefield-ai-gateway
-  ```
+- data could be damaged or lost. [Stop everything that writes](#stop-everything-that-writes), and
+  keep the volume. A [backup taken before a migration](jenkins.md#production-delivery) can be
+  restored, but everything after it is lost;
 
 - somebody got access they should not have. Follow
   [exposure requirements](access.md#exposure-requirements) and
@@ -306,3 +322,24 @@ situation safe and stopping there, when:
   or [expiry and rotation](access.md#expiry-and-rotation);
 - the cluster or the host is lost. Follow the
   [server rebuild contract](server-rebuild-contract.md).
+
+### Stop everything that writes
+
+1. In Jenkins, disable `battlefield-platform/delivery`. If it is running, stop the build and wait
+   for its end: it can migrate the database, and its recovery can start the services again.
+2. Stop a migration, whose open transaction is undone, and the services:
+
+   ```bash
+   kubectl delete job --namespace battlefield battlefield-migrate --ignore-not-found
+   kubectl scale --namespace battlefield --replicas 0 \
+     deployment/battlefield-api deployment/battlefield-engine deployment/battlefield-ai-gateway
+   ```
+
+3. Check that no other session is left. This must return no row within a minute:
+
+   ```sql
+   SELECT pid, usename, state FROM pg_stat_activity
+   WHERE datname = current_database() AND pid <> pg_backend_pid();
+   ```
+
+To start again, enable the job and run it: a delivery sets the number of pods.
