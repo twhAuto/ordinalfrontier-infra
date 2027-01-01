@@ -64,6 +64,17 @@ class SecretTests(unittest.TestCase):
     def test_reads_a_valid_production_secret(self):
         self.assertEqual(worker.production_worker_secret(self.env('X=1\nBATTLEFIELD_AGENT_SECRET=' + SECRET + '\n')), SECRET)
 
+    def test_prefers_the_secret_of_the_cli_worker(self):
+        shared, own = 'BATTLEFIELD_AGENT_SECRET=' + 'c' * 32 + '\n', 'BATTLEFIELD_CLI_AGENT_SECRET='
+        previous = 'BATTLEFIELD_PREVIOUS_CLI_AGENT_SECRET=' + 'p' * 32 + '\n'
+        self.assertEqual(worker.production_worker_secret(self.env(shared + previous + own + SECRET + '\n')), SECRET)
+        for value in ('', 'short'):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'BATTLEFIELD_CLI_AGENT_SECRET'):
+                worker.production_worker_secret(self.env(shared + own + value + '\n'))
+        # The wrong line was removed: the cluster agent's secret must not take its place.
+        with self.assertRaisesRegex(ValueError, 'BATTLEFIELD_CLI_AGENT_SECRET'):
+            worker.production_worker_secret(self.env(shared + previous))
+
     def test_bound_application_file_replaces_the_profile_default(self):
         bound = self.env('BATTLEFIELD_AGENT_SECRET=' + SECRET + '\n')
         with mock.patch.dict(os.environ, {'BATTLEFIELD_APPLICATION_FILE': str(bound)}):
@@ -157,7 +168,7 @@ class PlanningTests(unittest.TestCase):
         self.assertIn('MCP bridge does not reach the AI gateway', problems)
         self.assertIn('boot start or bridge watchdog is not installed', problems)
         mismatch = worker.Worker.problems(healthy(secret_matches=False, gateway_accepts_worker_secret=False))
-        self.assertIn('CLI worker secret differs from production', mismatch)
+        self.assertIn('CLI worker does not use the secret from production', mismatch)
         self.assertIn('AI gateway rejects the production worker secret', mismatch)
         drift = worker.Worker.problems(healthy(marker_matches=False, worker_enabled=False))
         self.assertIn('CLI worker environment differs from its registered content; inspect it, it is not repaired automatically', drift)
@@ -498,6 +509,19 @@ class ApplyTests(unittest.TestCase):
         instance.upgrade_worker = lambda guest: calls.append(('upgrade', guest['worker_active']))
         instance.apply(['sync-worker-secret', 'upgrade-worker'], SECRET)
         self.assertEqual(calls, [('guest', 'secret'), ('upgrade', True)])
+
+    def test_secret_sync_drains_first_and_resumes_if_the_sync_fails(self):
+        instance, calls = self.worker_with(healthy(secret_matches=False)['guest'])
+        instance.drain = lambda guest: calls.append(('drain', guest['worker_active']))
+        instance.apply(['sync-worker-secret'], SECRET)
+        self.assertEqual(calls, [('drain', True), ('guest', 'secret')])
+        calls.clear()
+        def failing(code, request):
+            raise ValueError('worker environment has unexpected settings; not changed')
+        instance.guest_python = failing
+        with self.assertRaisesRegex(ValueError, 'unexpected settings'):
+            instance.apply(['sync-worker-secret'], SECRET)
+        self.assertEqual(calls, [('drain', True), ('ssh', 'sudo -n systemctl kill --kill-whom=main --signal=SIGUSR2 battlefield-worker')])
 
     def test_resume_signals_a_draining_worker(self):
         instance, calls = self.worker_with(healthy(draining=True)['guest'])
@@ -1202,10 +1226,10 @@ class GuestScriptTests(unittest.TestCase):
         bin_dir = self.root / 'bin'
         bin_dir.mkdir()
         systemctl = bin_dir / 'systemctl'
-        systemctl.write_text('#!/bin/sh\necho "$@" >> "$CALLS"\n[ "$1" = is-active ] && echo active\n[ "$1" = is-enabled ] && echo enabled\nexit 0\n')
+        systemctl.write_text('#!/bin/sh\necho "$@" >> "$CALLS"\n[ "$1" = is-active ] && echo active\n[ "$1" = is-enabled ] && echo enabled\n[ "$1" = show ] && echo "$STARTED"\nexit 0\n')
         systemctl.chmod(0o755)
         self.calls = self.root / 'calls'
-        self.process_env = dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ['PATH'], CALLS=str(self.calls))
+        self.process_env = dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ['PATH'], CALLS=str(self.calls), STARTED='@9999999999')
 
     def script(self, code):
         code = (code.replace("pathlib.Path('/etc/battlefield-agent/worker.env')", f"pathlib.Path({str(self.env)!r})")
@@ -1294,6 +1318,14 @@ class GuestScriptTests(unittest.TestCase):
         self.assertNotIn('old-old', json.dumps(result))
         self.assertEqual(result['binary_sha256'], hashlib.sha256(self.binary.read_bytes()).hexdigest())
         self.assertIsNone(result['status'])
+
+    def test_inspect_notices_a_worker_that_still_runs_on_the_earlier_secret(self):
+        payload = {'secret_sha256': hashlib.sha256(b'old-old-old-old-old-old-old-old-old').hexdigest(), 'executables': []}
+        os.utime(self.env, (1000, 1000))
+        for started, matches in (('@999', False), ('@1000', True), ('', True)):
+            with self.subTest(started=started):
+                self.process_env['STARTED'] = started
+                self.assertEqual(self.run_script(worker.GUEST_INSPECT, payload)['secret_matches'], matches)
 
     def activity(self, main, group):
         """Run the activity script with these systemd properties and a process list under the root."""
