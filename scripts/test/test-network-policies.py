@@ -99,6 +99,10 @@ class NetworkPolicyTest(unittest.TestCase):
             for call in calls:
                 self.assert_allowed(sender, *call)
 
+    def test_the_migration_tries_again_in_the_same_pod(self):
+        # It connects once, before K3s lets a new pod through the policies.
+        self.assertEqual(cluster.migration()['spec']['template']['spec']['restartPolicy'], 'OnFailure')
+
     def test_prometheus_reaches_every_scraped_pod(self):
         prometheus, = self.matching(cluster.launch.PROMETHEUS['podSelector'])
         scraped = [pod for pod in self.pods if pod['scraped']]

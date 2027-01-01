@@ -114,7 +114,8 @@ failure, unavailable/malformed diagnostics and timeout validation without a clus
 `scripts/test/test-network-policies.py` compares the list with the labels, ports, Services and
 scrape annotations in the manifests, because a wrong label refuses a connection without an
 error. `scripts/test/rehearse-network-policies.py` measures every connection between stand-in
-pods on K3s in a disposable container; run it after a change to the list or to the K3s version:
+pods on K3s in a disposable container, and whether a new pod gets through with the migration's
+restart rule; run it after a change to the list or to the K3s version:
 
 ```bash
 BATTLEFIELD_APPLICATION_DIR=<application checkout> \

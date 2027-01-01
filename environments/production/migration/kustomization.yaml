@@ -1,7 +1,23 @@
-# K3s database migration job: the shared base, unchanged.
+# K3s database migration job: the shared base, restarted in place when it fails.
 
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 resources:
   - ../../../infra/deploy/base/migration
+
+patches:
+  # K3s lets a new pod through the network policies only a moment after the pod starts, and the
+  # migration connects to PostgreSQL once. A restart keeps the pod and its address, so the next
+  # attempt gets through; a replacement pod would be refused again. Kubernetes deletes the pod and
+  # its logs at the restart limit, which the rollout timeout has to come before.
+  - patch: |-
+      apiVersion: batch/v1
+      kind: Job
+      metadata:
+        name: battlefield-migrate
+      spec:
+        backoffLimit: 6
+        template:
+          spec:
+            restartPolicy: OnFailure
