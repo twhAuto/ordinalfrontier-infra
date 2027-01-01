@@ -172,7 +172,14 @@ def policy_summary(policy):
     """What a reviewer may see of a policy: no name, address or identity."""
     spec = policy['spec']
     return {'fingerprint': digest(policy), 'precedence': spec['precedence'], 'decision': spec['decision'],
+            'fields': sorted(spec),
             **{field: dict(Counter(kind for rule in spec[field] for kind in rule)) for field in ('include', 'exclude', 'require')}}
+
+
+def changed_fields(before, after):
+    """Name every setting that differs, so that an unintended edit beside an intended one shows."""
+    before, after = ({**policy['spec'], 'reusable': policy['reusable']} for policy in (before, after))
+    return sorted(key for key in before.keys() | after.keys() if before.get(key) != after.get(key))
 
 
 def ownership_update(recorded, current):
@@ -182,7 +189,8 @@ def ownership_update(recorded, current):
         require(recorded[key] == current[key], 'Ownership updates cover Access policies and the identities they name; changed: ' + key)
     before, after = ({p['id']: p for p in config['policies']} for config in (recorded, current))
     result = {'policies': [{'before': policy_summary(before[i]) if i in before else None,
-                            'after': policy_summary(after[i]) if i in after else None}
+                            'after': policy_summary(after[i]) if i in after else None,
+                            'changed_fields': changed_fields(before[i], after[i]) if i in before and i in after else None}
                            for i in sorted(before.keys() | after.keys()) if before.get(i) != after.get(i)],
               'unchanged_policies': sum(before.get(i) == policy for i, policy in after.items()), 'references': {}}
     for kind in sorted(current['references']):

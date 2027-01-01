@@ -208,6 +208,7 @@ class Engine:
         self.binding = {'schema': 1, 'revision': revision, 'machine_id': machine_id, 'inputs': digest(config)}
         self.owner = read_private(self.owner_path) if self.owner_path.exists() else None
         self.update = None
+        require(previous is None or config['mode'] == 'adopt', 'Only the ownership of an adopted application can be updated')
         require(previous is None or self.owner, 'No ownership is recorded; adopt without previous inputs')
         if self.owner:
             if previous is not None and self.owner['inputs'] != self.binding['inputs']:

@@ -284,6 +284,7 @@ class OwnershipUpdateTests(EngineCase):
         changed = next(p for p in update['policies'] if p['before'] and p['after'])
         self.assertEqual((changed['before']['include'], changed['after']['include']), ({'group': 1}, {'group': 1, 'email': 1}))
         self.assertNotEqual(changed['before']['fingerprint'], changed['after']['fingerprint'])
+        self.assertEqual(changed['changed_fields'], ['include'])
         self.assertEqual(sum(p['before'] is None for p in update['policies']), 1)
         self.assertEqual(sum(p['after'] is None for p in update['policies']), 1)
         self.assertEqual({k: len(v) for k, v in update['references']['service_tokens'].items() if k != 'unchanged'}, {'added': 1, 'removed': 1})
@@ -297,6 +298,21 @@ class OwnershipUpdateTests(EngineCase):
         self.assertEqual(self.engine(self.new, self.config).plan()['changes'], [])
         with self.assertRaisesRegex(ValueError, 'ownership update'): self.engine()
         self.assertEqual(cloud.read_private(e.directory / 'tunnel-credentials.json'), self.config['credentials'])
+
+    def test_report_names_an_unintended_setting_beside_the_intended_change(self):
+        self.new['policies'][0]['spec']['mfa_config'] = {'mfa_disabled': True}
+        update = policy.ownership_update(self.config, self.new)
+        changed = next(p for p in update['policies'] if p['before'] and p['after'])
+        self.assertEqual(changed['changed_fields'], ['include', 'mfa_config'])
+        self.assertEqual(set(changed['after']['fields']) - set(changed['before']['fields']), {'mfa_config'})
+
+    def test_partial_creation_refuses_previous_inputs(self):
+        self.api = FakeAPI(self.config, existing=False); self.api.fail = 'tunnels'
+        created = policy.creation(self.config, 'fresh.example.com', 'fresh')
+        e = self.engine(created)
+        with self.assertRaises(cloud.APIError): e.apply(e.plan()['review_id'])
+        for previous in (created, self.config):
+            with self.assertRaisesRegex(ValueError, 'adopted application'): self.engine(created, previous)
 
     def test_update_needs_the_recorded_inputs_and_an_unused_current_review(self):
         other = copy.deepcopy(self.config); other['policies'][0]['spec']['name'] = 'never recorded'
@@ -334,7 +350,10 @@ class OwnershipUpdateTests(EngineCase):
         review = e.plan()['review_id']
         with patch.object(e, 'export', side_effect=OSError), self.assertRaises(OSError): e.apply(review)
         self.assertEqual(self.engine(self.new).verify()['changes'], [])
-        e = self.engine(self.new, self.config); self.assertFalse(e.apply(e.plan()['review_id'])['changed'])
+        report = self.engine(self.new, self.config).plan()
+        self.assertEqual((report['changes'], 'ownership_update' in report), ([], False))
+        applied = self.engine(self.new).apply(report['review_id'])
+        self.assertFalse(applied['changed']); self.assertTrue((e.directory / 'handoff.json').exists())
 
 
 class APIAndInputTests(unittest.TestCase):

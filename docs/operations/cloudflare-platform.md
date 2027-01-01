@@ -130,24 +130,35 @@ the change, give the new capture and the recorded one:
 
 3. Compare `ownership_update` in the report with the change you made. For every policy that
    was added, removed or changed it shows the earlier and the new fingerprint, decision,
-   precedence and number of selectors of each kind. For the groups, service tokens and
-   identity providers that the policies name, it shows the fingerprints that came and went.
-   Names, addresses and client IDs stay out of the report. `changes` must be
+   precedence, number of selectors of each kind and the settings that are present.
+   `changed_fields` names every setting that differs: stop when it lists one that you did not
+   mean to change, such as `mfa_config` or `session_duration`. For the groups, service tokens
+   and identity providers that the policies name, the report shows the fingerprints that came
+   and went. Names, addresses, client IDs and the values of other settings stay out of the
+   report: read those of an added policy in the Cloudflare dashboard. `changes` must be
    `update_ownership` alone.
 4. Run apply with the same two Vaults and `--review`. Then run verify and a repeat plan with
    the new Vault only; both must report no changes.
+5. Use the new Vault in place of `cloudflare-inputs.vault` in every other command of this
+   guide. The earlier one still holds the access that the change removed.
 
 The plan stops when the live configuration differs from the new capture, when the previous
 Vault is not the recorded one, or when anything except policies and the identities they name
 differs between the two: account, zone, hostname, issuer, tunnel, DNS record, application or
 connector credential. Only an adopted application can be updated this way, not one that this
 workflow created. Apply changes nothing at Cloudflare and replaces `owner.json` in one step,
-so an interrupted run leaves either the earlier record or the new one. Review a fresh plan
-with the same two Vaults to continue.
+so an interrupted run leaves either the earlier record or the new one. Plan again with the
+same two Vaults to find out which:
+
+- `changes` lists `update_ownership`: the earlier record is in place. Continue at step 3.
+- `changes` is empty and `ownership_update` is absent: the update is recorded. Apply this plan
+  with the new Vault only, which writes the exported files again, then verify as in step 4.
 
 ## Fresh creation and delivery handoff
 
-Reuse the captured policy intent and existing external identity references. Choose
+Reuse the captured policy intent and existing external identity references. The source must
+be the capture that apply recorded last: an earlier one can bring back access that was
+removed since, and nothing in `prepare-create` checks this. Choose
 an unused exact hostname in the same zone and a unique name. To rebuild deleted
 resources at the original hostname, that hostname and the corresponding names must
 actually be absent; this command never replaces retained resources.
@@ -211,7 +222,8 @@ tunnel, verifies repeat apply and explicit adoption, then deletes only its recor
 IDs after rechecking configuration. It never runs a connector, invokes a model,
 changes current memberships or cuts over production traffic. It compares the
 original resources before/after and retains private cleanup evidence. Ambiguous
-results or unexpected drift stop cleanup for investigation.
+results or unexpected drift stop cleanup for investigation. Give it the capture that apply
+recorded last, because it compares the original resources with that capture.
 
 ```bash
 python3 foundation/scripts/rehearse-cloudflare.py \
