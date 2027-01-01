@@ -13,12 +13,12 @@ def main():
     try:
         # Remote API strings are JSON data, never Ansible/Jinja variables.
         inputs = read_private(Path(module.params['inputs_file']))
-        require(set(inputs) == {'cloudflare_' + k for k in ('action', 'token', 'config', 'state_root',
+        require(set(inputs) == {'cloudflare_' + k for k in ('action', 'token', 'config', 'previous', 'state_root',
                 'revision', 'machine_id', 'review_id', 'report')}, 'Malformed private Cloudflare inputs')
         args = {k.removeprefix('cloudflare_'): v for k, v in inputs.items()}
         require(args['action'] in ('plan', 'apply', 'verify'), 'Unsupported Cloudflare action')
         require(not Path(args['report']).exists() and not Path(args['report']).is_symlink(), 'Report already exists')
-        engine = Engine(API(args['token']), args['config'], args['state_root'], args['revision'], args['machine_id'])
+        engine = Engine(API(args['token']), args['config'], args['state_root'], args['revision'], args['machine_id'], args['previous'])
         result = engine.apply(args['review_id']) if args['action'] == 'apply' else getattr(engine, args['action'])()
         write_private(Path(args['report']), result)
         module.exit_json(changed=result.get('changed', False))

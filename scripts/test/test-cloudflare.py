@@ -106,19 +106,21 @@ class FakeAPI:
         return copy.deepcopy(item)
 
 
-class LifecycleTests(unittest.TestCase):
+class EngineCase(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.config = fixture(); self.api = FakeAPI(self.config)
 
-    def engine(self, config=None):
-        return cloud.Engine(self.api, config or self.config, self.root, REV, MACHINE)
+    def engine(self, config=None, previous=None):
+        return cloud.Engine(self.api, config or self.config, self.root, REV, MACHINE, previous)
 
     def adopt(self):
         e = self.engine(); report = e.plan(); return e.apply(report['review_id'])
 
+
+class LifecycleTests(EngineCase):
     def test_capture_checks_deployed_identity_without_api_writes(self):
         c = self.config
         captured = cloud.capture(self.api, c['zone_name'], c['hostname'], c['tunnel']['name'], c['credentials'],
@@ -258,6 +260,102 @@ class LifecycleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'configuration'): self.engine(changed)
 
 
+class OwnershipUpdateTests(EngineCase):
+    """An operator replaced the smoke policy and its token, and added an address, by hand."""
+    def setUp(self):
+        super().setUp()
+        self.adopt()
+        self.new = copy.deepcopy(self.config)
+        self.new['policies'][0]['spec']['include'].append({'email': {'email': 'private-tester@example.com'}})
+        self.new['policies'][1] = {'id': UUID(17), 'reusable': True, 'spec': {**self.new['policies'][1]['spec'],
+            'include': [{'service_token': {'token_id': UUID(16)}}]}}
+        self.new['references']['service_tokens'] = [{'id': UUID(16), 'client_id': 'private-second.access'}]
+        self.api = FakeAPI(self.new)
+        self.api.resources['service_tokens'].append({'id': UUID(16), 'client_id': 'private-second.access', 'expires_at': '2099-01-01T00:00:00Z'})
+
+    def test_reviewed_policy_change_replaces_the_recorded_inputs(self):
+        with self.assertRaisesRegex(ValueError, 'ownership update'): self.engine(self.new)
+        with self.assertRaisesRegex(ValueError, 'links'): self.engine().plan()
+        e = self.engine(self.new, self.config); before = copy.deepcopy(self.api.resources)
+        with self.assertRaisesRegex(ValueError, 'not fully adopted'): e.verify()
+        report = e.plan()
+        self.assertEqual(report['changes'], ['update_ownership'])
+        update = report['ownership_update']
+        changed = next(p for p in update['policies'] if p['before'] and p['after'])
+        self.assertEqual((changed['before']['include'], changed['after']['include']), ({'group': 1}, {'group': 1, 'email': 1}))
+        self.assertNotEqual(changed['before']['fingerprint'], changed['after']['fingerprint'])
+        self.assertEqual(changed['changed_fields'], ['include'])
+        self.assertEqual(sum(p['before'] is None for p in update['policies']), 1)
+        self.assertEqual(sum(p['after'] is None for p in update['policies']), 1)
+        self.assertEqual({k: len(v) for k, v in update['references']['service_tokens'].items() if k != 'unchanged'}, {'added': 1, 'removed': 1})
+        for private in ('private-', 'players', SECRET, GROUP, TOKEN, UUID(16), UUID(17), ACCOUNT): self.assertNotIn(private, json.dumps(report))
+        applied = e.apply(report['review_id'])
+        self.assertEqual(applied['applied_changes'], ['update_ownership'])
+        self.assertEqual((self.api.posts, self.api.resources), ([], before))
+        # The new inputs stand alone from here on, and the earlier ones are refused.
+        self.assertEqual(self.engine(self.new).verify()['changes'], [])
+        self.assertEqual(self.engine(self.new).plan()['changes'], [])
+        self.assertEqual(self.engine(self.new, self.config).plan()['changes'], [])
+        with self.assertRaisesRegex(ValueError, 'ownership update'): self.engine()
+        self.assertEqual(cloud.read_private(e.directory / 'tunnel-credentials.json'), self.config['credentials'])
+
+    def test_report_names_an_unintended_setting_beside_the_intended_change(self):
+        self.new['policies'][0]['spec']['mfa_config'] = {'mfa_disabled': True}
+        update = policy.ownership_update(self.config, self.new)
+        changed = next(p for p in update['policies'] if p['before'] and p['after'])
+        self.assertEqual(changed['changed_fields'], ['include', 'mfa_config'])
+        self.assertEqual(set(changed['after']['fields']) - set(changed['before']['fields']), {'mfa_config'})
+
+    def test_partial_creation_refuses_previous_inputs(self):
+        self.api = FakeAPI(self.config, existing=False); self.api.fail = 'tunnels'
+        created = policy.creation(self.config, 'fresh.example.com', 'fresh')
+        e = self.engine(created)
+        with self.assertRaises(cloud.APIError): e.apply(e.plan()['review_id'])
+        for previous in (created, self.config):
+            with self.assertRaisesRegex(ValueError, 'adopted application'): self.engine(created, previous)
+
+    def test_update_needs_the_recorded_inputs_and_an_unused_current_review(self):
+        other = copy.deepcopy(self.config); other['policies'][0]['spec']['name'] = 'never recorded'
+        with self.assertRaisesRegex(ValueError, 'not the recorded'): self.engine(self.new, other)
+        with self.assertRaisesRegex(ValueError, 'No ownership'):
+            cloud.Engine(self.api, self.new, self.root / 'empty', REV, MACHINE, self.config)
+        with self.assertRaisesRegex(ValueError, 'host changed'):
+            cloud.Engine(self.api, self.new, self.root, REV, 'a'*32, self.config)
+        e = self.engine(self.new, self.config); review = e.plan()['review_id']
+        self.api.resources['policies'][0]['include'].append({'email': {'email': 'later@example.com'}})
+        with self.assertRaisesRegex(ValueError, 'drift'): e.apply(review)
+        self.assertEqual(e.owner['inputs'], policy.digest(self.config))
+
+    def test_update_refuses_any_change_beyond_policies(self):
+        for change, message in [(lambda c: c['application']['spec'].update(session_duration='8h'), 'changed: application'),
+                (lambda c: c['application'].update(id=UUID(98)), 'changed: application'),
+                (lambda c: c['dns'].update(ttl=300), 'changed: dns'),
+                (lambda c: (c['tunnel'].update(id=UUID(99)), c['credentials'].update(TunnelID=UUID(99))), 'changed: (tunnel|credentials)'),
+                (lambda c: c['organization'].update(auth_domain='foreign.cloudflareaccess.com'), 'changed: organization'),
+                (lambda c: c['references']['identity_providers'][0].update(type='saml'), 'under the same ID'),
+                (lambda c: c['policies'][0]['spec'].update(decision='bypass'), 'Bypass'),
+                (lambda c: c['policies'][0]['spec'].update(include=[{'everyone': {}}]), 'broad')]:
+            new = copy.deepcopy(self.new); change(new)
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message): self.engine(new, self.config)
+        # Another account or zone has another identity, for which nothing is recorded.
+        new = copy.deepcopy(self.new); new['zone_id'] = '9' * 32
+        with self.assertRaisesRegex(ValueError, 'No ownership'): self.engine(new, self.config)
+
+    def test_interrupted_update_leaves_one_complete_record(self):
+        e = self.engine(self.new, self.config); review = e.plan()['review_id']
+        with patch.object(cloud.os, 'replace', side_effect=OSError), self.assertRaises(OSError): e.apply(review)
+        self.assertEqual(cloud.read_private(e.owner_path)['inputs'], policy.digest(self.config))
+        e = self.engine(self.new, self.config)
+        with self.assertRaises(FileNotFoundError): e.apply(review)
+        review = e.plan()['review_id']
+        with patch.object(e, 'export', side_effect=OSError), self.assertRaises(OSError): e.apply(review)
+        self.assertEqual(self.engine(self.new).verify()['changes'], [])
+        report = self.engine(self.new, self.config).plan()
+        self.assertEqual((report['changes'], 'ownership_update' in report), ([], False))
+        applied = self.engine(self.new).apply(report['review_id'])
+        self.assertFalse(applied['changed']); self.assertTrue((e.directory / 'handoff.json').exists())
+
+
 class APIAndInputTests(unittest.TestCase):
     def test_paginated_inventory_and_duplicates(self):
         api = cloud.API('private-token')
@@ -329,7 +427,7 @@ class APIAndInputTests(unittest.TestCase):
             config['application']['spec']['options_preflight_bypass'] = True
             inputs = root/'inputs.json'
             inputs.write_text(json.dumps({'cloudflare_action':'plan', 'cloudflare_token':'synthetic-canary-token',
-                'cloudflare_config':config, 'cloudflare_state_root':str(root/'state'), 'cloudflare_revision':REV,
+                'cloudflare_config':config, 'cloudflare_previous':None, 'cloudflare_state_root':str(root/'state'), 'cloudflare_revision':REV,
                 'cloudflare_machine_id':MACHINE, 'cloudflare_review_id':'', 'cloudflare_report':str(root/'report.json')}))
             inputs.chmod(0o600)
             env = {k:v for k,v in os.environ.items() if not k.startswith(('ANSIBLE_', 'PYTHON'))}

@@ -93,7 +93,10 @@ The other suites cover the delivery scripts and the production checks. Three thi
 when you change a file here:
 
 - `test-repository-rules.py` applies to every file: images are pinned by digest, a container
-  declares each port once, and automation names no part of the game.
+  declares each port once, and automation names no part of the game. It also checks that the
+  links in the game's alerts lead to a section of the
+  [incident runbooks](../operations/incident-runbooks.md), so renaming one there needs a change
+  in the game.
 - An overlay change needs `test-kind-deployment.sh`, which renders the real manifests with
   Langfuse on and off.
 - Delivery starts the load test and the security scan, so a change to them needs

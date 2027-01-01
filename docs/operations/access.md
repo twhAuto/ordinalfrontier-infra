@@ -164,9 +164,9 @@ credentials through Cloudflare's supported flow, update only the tunnel Secret
 from the new private credentials file, and restart the deployment. Then revoke the
 old credential and check that the old connector can no longer connect.
 
-Rotating the worker control secret requires updating the AI gateway and every
-worker; rotating the capability-signing secret requires only the AI gateway and
-invalidates active jobs.
+Each agent has its own worker secret, which is
+[replaced on its own](cli-worker.md#secret-rotation). Rotating the
+capability-signing secret requires only the AI gateway and invalidates active jobs.
 
 To retire the deployment, stop the connectors and the worker first, then remove the
 DNS route, the Access application and its policies, and the tunnel resources and
@@ -433,18 +433,14 @@ no Cloudflare management privileges.
 ### Policy changes and the Cloudflare workflow
 
 The [Cloudflare workflow](cloudflare-platform.md) is not a policy editor or
-credential rotator. Once it has adopted the application, it records the captured
-inputs and the referenced service-token identities, and its plan, apply and verify
-refuse to run when either differs. Adding or replacing a Service Auth policy or
-token by hand therefore puts the workflow in that state: a new capture produces
-different inputs and fails with *Owned configuration or physical host changed;
-explicit recovery required*. The repository has no supported procedure yet for
-updating the recorded ownership after an intentional policy change.
+credential rotator. It records the configuration it adopted, and refuses to run after a
+policy or service token was added, replaced or removed by hand.
 
-Before a manual policy change, record it in the ticket, and expect the workflow
-to need an operator-directed ownership recovery afterwards. Never delete the
-controller state or retry a name match to force it through. Rotating the secret of
-an existing token changes neither the policy nor its identity.
+Before such a change, write it in the ticket. Afterwards,
+[record it in the workflow](cloudflare-platform.md#record-an-intentional-policy-change)
+through a reviewed plan. Never delete the controller state to force the workflow through.
+Rotating the secret of an existing token changes neither the policy nor its identity, and
+needs no new record.
 
 References: [service tokens, rotation and expiry notifications](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/),
 [service-token application JWT claims](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/application-token/).

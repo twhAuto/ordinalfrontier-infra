@@ -52,7 +52,10 @@ GUEST = 'vm-admin@192.168.234.2'
 DOMAIN = 'battlefield-agent'
 WORKER_ENV = '/etc/battlefield-agent/worker.env'
 MARKER = '/etc/battlefield-cli-bootstrap/guest.json'
+# Every agent reads its secret under this name. The production env file holds the CLI
+# worker's under a name of its own, or under this one when both agents share a secret.
 SECRET_KEY = 'BATTLEFIELD_AGENT_SECRET'
+CLI_SECRET_KEYS = ('BATTLEFIELD_CLI_AGENT_SECRET', 'BATTLEFIELD_PREVIOUS_CLI_AGENT_SECRET')
 SECRET = re.compile(r'[A-Za-z0-9_+/=-]{32,512}')
 PUBLISHED = ('replace-with-',)
 RETIRED = 'local-development-capability-secret-change-me'
@@ -104,7 +107,7 @@ SIGNAL_RETRY_SECONDS = 30
 
 
 def production_worker_secret(path=PRODUCTION_ENV):
-    """Read BATTLEFIELD_AGENT_SECRET from the literal production env file and validate it."""
+    """Read the CLI worker's secret from the literal production env file and validate it."""
     values = {}
     for line in Path(path).read_text().splitlines():
         if line.strip() and not line.lstrip().startswith('#') and '=' in line:
@@ -112,9 +115,11 @@ def production_worker_secret(path=PRODUCTION_ENV):
             if key in values:
                 raise ValueError('Duplicate setting in the production env file')
             values[key] = value
-    secret = values.get(SECRET_KEY, '')
+    # With either CLI setting the other key belongs to the cluster's agent and must not reach the VM.
+    key = CLI_SECRET_KEYS[0] if any(name in values for name in CLI_SECRET_KEYS) else SECRET_KEY
+    secret = values.get(key, '')
     if not SECRET.fullmatch(secret) or secret.startswith(PUBLISHED) or secret == RETIRED:
-        raise ValueError(SECRET_KEY + ' in the production env file is missing, malformed or a published placeholder')
+        raise ValueError(key + ' in the production env file is missing, malformed or a published placeholder')
     return secret
 
 
@@ -314,7 +319,8 @@ GUEST_INSPECT = r'''
 import hashlib, json, pathlib, subprocess, sys, urllib.request
 request = json.loads(sys.stdin.read())
 expected = request['secret_sha256']
-env = pathlib.Path('/etc/battlefield-agent/worker.env').read_bytes()
+env_file = pathlib.Path('/etc/battlefield-agent/worker.env')
+env = env_file.read_bytes()
 secret = [line.split(b'=', 1)[1] for line in env.splitlines() if line.startswith(b'BATTLEFIELD_AGENT_SECRET=')]
 marker = pathlib.Path('/etc/battlefield-cli-bootstrap/guest.json')
 try:
@@ -323,6 +329,9 @@ except ValueError:
     files = {}
 def unit(*args):
     return subprocess.run(['systemctl', *args, 'battlefield-worker'], capture_output=True, text=True).stdout.strip()
+# A worker that started before the file was written still uses the secret from before.
+started = unit('show', '--property=ExecMainStartTimestamp', '--value', '--timestamp=unix')
+loaded = not started.startswith('@') or int(started[1:]) >= int(env_file.stat().st_mtime)
 try:
     health = urllib.request.urlopen('http://127.0.0.1:8083/healthz', timeout=5).status
 except Exception:
@@ -335,7 +344,7 @@ executables = {name: pathlib.Path('/usr/local/bin/' + name) for name in request[
 print(json.dumps({
     'machine_id': pathlib.Path('/etc/machine-id').read_text().strip(),
     'domain_uuid': pathlib.Path('/sys/class/dmi/id/product_uuid').read_text().strip().lower(),
-    'secret_matches': len(secret) == 1 and hashlib.sha256(secret[0]).hexdigest() == expected,
+    'secret_matches': loaded and len(secret) == 1 and hashlib.sha256(secret[0]).hexdigest() == expected,
     'config_sha256': hashlib.sha256(pathlib.Path('/etc/battlefield-agent/config.yaml').read_bytes()).hexdigest(),
     'marker_matches': (not files) or files.get('/etc/battlefield-agent/worker.env') == hashlib.sha256(env).hexdigest(),
     'worker_active': unit('is-active') == 'active',
@@ -959,13 +968,15 @@ class Worker:
     def repair_guest(self, repairs, secret, guest):
         """Perform exactly the reviewed guest repairs, in a safe order.
 
-        A worker with the wrong secret claims nothing, so the secret sync restarts it
-        without draining. Restarts for a new binary or settings wait for running decisions.
+        Restarts for a new secret, binary or settings wait for running decisions. While a
+        secret is replaced, the gateway still accepts the worker's earlier one.
         """
         key = self.private(AUTOMATION_KEY)
         restart = 'restart-worker' in repairs
         if 'sync-worker-secret' in repairs:
-            self.guest_python(GUEST_SYNC, {'secret': secret})  # Restarts the worker itself.
+            self.drain(guest)
+            with self.resuming_on_failure(guest):
+                self.guest_python(GUEST_SYNC, {'secret': secret})  # Restarts the worker itself.
             restart = False
             guest = dict(guest, worker_active=True)  # It can claim now, so later restarts must drain.
         if 'upgrade-worker' in repairs:
@@ -1314,7 +1325,7 @@ def guest_problems(guest):
     checks = [
         (guest['identity_matches'], 'CLI guest identity differs from the registration'),
         (guest['marker_matches'], 'CLI worker environment differs from its registered content; inspect it, it is not repaired automatically'),
-        (guest['secret_matches'], 'CLI worker secret differs from production'),
+        (guest['secret_matches'], 'CLI worker does not use the secret from production'),
         (guest['worker_active'] and guest['worker_health'] == 204, 'CLI worker service is not healthy'),
         (guest['worker_enabled'], 'CLI worker service is not enabled for reboot'),
         (guest['config_registered'] or guest['config_pending'], 'CLI worker configuration differs from its registered content; inspect it, it is not repaired automatically'),
