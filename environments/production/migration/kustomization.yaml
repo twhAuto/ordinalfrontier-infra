@@ -10,7 +10,8 @@ patches:
   # K3s lets a new pod through the network policies only a moment after the pod starts, and the
   # migration connects to PostgreSQL once. A restart keeps the pod and its address, so the next
   # attempt gets through; a replacement pod would be refused again. Kubernetes deletes the pod and
-  # its logs at the restart limit, which the rollout timeout has to come before.
+  # its logs at the restart limit, which the rollout timeout has to come before. A delivery that
+  # stops early removes the Job and has little time to wait for its pod.
   - patch: |-
       apiVersion: batch/v1
       kind: Job
@@ -21,3 +22,4 @@ patches:
         template:
           spec:
             restartPolicy: OnFailure
+            terminationGracePeriodSeconds: 10
