@@ -102,10 +102,9 @@ behind:
 
 ```bash
 git fetch origin
-git switch dev
-git pull --ff-only origin dev
+git switch --detach origin/dev
 git merge origin/main
-git push origin dev
+git push origin HEAD:dev
 ```
 
 `ordinalfrontier-infra` stands outside the `battlefield-platform` folder, because a pull
