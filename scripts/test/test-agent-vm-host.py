@@ -27,7 +27,7 @@ class HostBundleTests(unittest.TestCase):
             bridge = (out / "battlefield-mcp-bridge.service").read_text()
             self.assertIn("User=operator", bridge)
             self.assertIn("--kubeconfig=/private/kubeconfig --context=battlefield-production", bridge)
-            self.assertIn("--address=127.0.0.1 service/battlefield-mcp 28084:8084", bridge)
+            self.assertIn("--address=127.0.0.1 service/battlefield-ai-gateway 28084:8084", bridge)
             self.assertNotIn("--address=192.168.", bridge)
             caddy = (out / "mcp-proxy.Caddyfile").read_text()
             self.assertIn("bind 192.168.234.1", caddy)
@@ -55,7 +55,7 @@ class HostBundleTests(unittest.TestCase):
                 "--output", str(out), "--user", "operator", "--home", "/home/operator",
                 "--kubeconfig", "/private/kubeconfig", "--bridge-port", "30884"], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("--address=127.0.0.1 service/battlefield-mcp 30884:8084",
+            self.assertIn("--address=127.0.0.1 service/battlefield-ai-gateway 30884:8084",
                           (out / "battlefield-mcp-bridge.service").read_text())
             caddy = (out / "mcp-proxy.Caddyfile").read_text()
             self.assertIn("reverse_proxy 127.0.0.1:30884", caddy)
