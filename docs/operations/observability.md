@@ -213,9 +213,9 @@ Open the job and choose **Build with Parameters**:
   and the [log retention](#storage-and-access-by-environment) when the Kibana setup
   runs. `observability-plan.diff` holds the exact differences of the manifests, without
   the setup job.
-- **apply** makes a fresh plan, waits up to ten minutes for the registered approver,
-  applies the plan and runs the check. It refuses the plan when the cluster or `main`
-  changed during the review.
+- **apply** makes a fresh plan, waits for the registered approver within the
+  [approval time](platform-jobs.md#plan-apply-and-verify), applies the plan and runs the
+  check. It refuses the plan when the cluster or `main` changed during the review.
 
 A completed apply records its revision and a checksum of the manifests in the
 `battlefield-observability-release` ConfigMap. `verify` reads that record:

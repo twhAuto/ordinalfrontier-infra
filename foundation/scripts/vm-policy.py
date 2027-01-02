@@ -10,6 +10,8 @@ RESOURCES = {'libvirt_pool.k3s', 'libvirt_network.k3s', 'libvirt_volume.base',
              'libvirt_volume.os', 'libvirt_volume.data', 'libvirt_volume.seed', 'libvirt_domain.k3s'}
 REPLACEABLE = {'libvirt_volume.os', 'libvirt_volume.seed', 'libvirt_domain.k3s'}
 RETAINED = RESOURCES - REPLACEABLE
+# A reviewed plan stays valid for the approval wait in services/jenkins and the checks before an apply.
+RECEIPT_SECONDS = 4500
 
 
 def config(value):
@@ -76,7 +78,7 @@ def receipt(value, revision, identity, state_digest, replace_os):
             or value.get('state_digest') != state_digest or value.get('replace_os') is not replace_os):
         raise ValueError('VM plan inputs, state or revision changed; review a new plan')
     age = time.time() - value.get('created', 0)
-    if age < 0 or age > 1800:
+    if not 0 <= age <= RECEIPT_SECONDS:
         raise ValueError('VM plan expired; review a new plan')
 
 

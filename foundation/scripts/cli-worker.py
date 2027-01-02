@@ -61,7 +61,8 @@ PUBLISHED = ('replace-with-',)
 RETIRED = 'local-development-capability-secret-change-me'
 HOST_UNITS = ['battlefield-agent-firewall', 'battlefield-mcp-bridge', 'battlefield-mcp-proxy', 'squid']
 LIBEXEC = '/usr/local/libexec/battlefield'
-RECEIPT_SECONDS = 1800
+# A reviewed plan stays valid for the approval wait in services/jenkins and the checks before an apply.
+RECEIPT_SECONDS = 4500
 MANAGED_SETTINGS = APPLICATION / 'infra/deploy/agent-vm/managed-settings.json'
 GUEST_CONFIG = '/etc/battlefield-agent/config.yaml'
 CATALOG_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,79}')

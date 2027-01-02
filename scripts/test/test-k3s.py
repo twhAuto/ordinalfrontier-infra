@@ -483,7 +483,7 @@ done
         args = argparse.Namespace(revision='a' * 40)
         receipt = {'schema': 1, 'revision': args.revision, 'inputs': 'opaque-inputs', 'created': time.time()}
         k3s.platform.check_receipt(receipt, args, 'opaque-inputs')
-        for changes in ({'revision': 'b' * 40}, {'inputs': 'changed'}, {'created': time.time() - 1900}):
+        for changes in ({'revision': 'b' * 40}, {'inputs': 'changed'}, {'created': time.time() - k3s.platform.RECEIPT_SECONDS - 5}):
             with self.assertRaises(ValueError):
                 k3s.platform.check_receipt(dict(receipt, **changes), args, 'opaque-inputs')
 

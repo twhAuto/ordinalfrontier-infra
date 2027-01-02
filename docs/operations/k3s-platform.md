@@ -34,12 +34,12 @@ pipeline, preserves credentials and starts no builds. The delivery job still dep
    Inspecting a blank disk does
    not mount or format it.
 2. Run `ACTION=apply`. This build generates another fresh plan and pauses for
-   the registered approver ([registered facts](server-rebuild-contract.md#registered-facts)) to approve **Apply reviewed plan** within ten minutes. Open the build's
-   approval page, review its artifact, then approve there.
+   the registered approver ([registered facts](server-rebuild-contract.md#registered-facts)) to approve **Apply reviewed plan** within the
+   [approval time](platform-jobs.md#plan-apply-and-verify). Open the build's approval page, review its artifact, then approve there.
 3. Require a successful apply and verification. The job compares a fresh plan
    with the approved change digest before consuming its receipt. Changed main,
-   inputs, VM state or guest configuration require a new plan. Approval expires
-   after thirty minutes; a failed/interrupted apply needs a new approval.
+   inputs, VM state or guest configuration require a new plan. A failed or
+   interrupted apply needs a new approval.
 4. Run `ACTION=verify` after a guest reboot or maintenance. It checks readiness,
    cluster/PVC identity, networking, private pulls and zero configuration drift.
 

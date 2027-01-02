@@ -9,7 +9,7 @@ pipeline {
         // Delivery and the other platform jobs hold the same resource. The time limit starts
         // once the lock is held.
         lock(resource: 'battlefield-production-platform')
-        timeout(time: 60, unit: 'MINUTES')
+        timeout(time: 110, unit: 'MINUTES')
     }
     parameters {
         choice(name: 'ACTION', choices: ['verify', 'plan', 'apply'], description: 'verify and plan only read. apply makes a fresh plan and pauses for owner review before it changes monitoring.')
@@ -46,7 +46,7 @@ pipeline {
                         }
                         operation(params.ACTION == 'verify' ? 'verify' : 'plan')
                         if (params.ACTION == 'apply') {
-                            timeout(time: 10, unit: 'MINUTES') {
+                            timeout(time: 60, unit: 'MINUTES') {
                                 input message: "Review the plan above and observability-plan.diff for revision ${env.PLATFORM_REVISION}. Apply this plan?", ok: 'Apply reviewed plan', submitter: 'whtan'
                             }
                             def current = checkout scm

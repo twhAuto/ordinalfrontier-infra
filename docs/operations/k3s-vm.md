@@ -82,8 +82,8 @@ read the application credential bundle. Stop the tunnel after seeding.
    and resource actions. The first plan creates the dedicated network, pool,
    base image, OS/data/seed volumes and domain. Other domains must not appear.
 3. Run `ACTION=apply`. This creates a fresh plan and pauses for the registered approver to
-   approve its artifact. The approval expires after ten minutes. A merge to main does
-   not trigger this job.
+   approve its artifact within the [approval time](platform-jobs.md#plan-apply-and-verify).
+   A merge to main does not trigger this job.
 4. After approval, the runner rechecks the revision, inputs, canonical state,
    saved-plan hash and a fresh plan. Drift or a changed main requires a new review.
    It consumes the receipt, applies the saved plan and verifies guest SSH,

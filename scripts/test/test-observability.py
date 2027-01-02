@@ -209,7 +209,7 @@ class OperationTests(unittest.TestCase):
             observability.write(self.receipt, json.dumps(reviewed | changes))
             with self.assertRaisesRegex(ValueError, message):
                 self.run_action('apply')
-        refused('Plan expired', created=reviewed['created'] - 1801)
+        refused('Plan expired', created=reviewed['created'] - observability.platform.RECEIPT_SECONDS - 5)
         refused('revision or encrypted inputs changed', revision=NEWER)
         refused('Plan target', inputs='another cluster')
         self.cluster.live[KIBANA]['metadata']['labels'] = {'edited': 'by hand'}
@@ -332,7 +332,7 @@ class PipelineTests(unittest.TestCase):
     def test_the_job_checks_out_main_before_credentials_and_applies_only_after_review(self):
         pipeline = (ROOT / 'services/jenkins/Jenkinsfile.observability').read_text()
         order = [pipeline.index(text) for text in (
-            "lock(resource: 'battlefield-production-platform')", 'timeout(time: 60', "choices: ['verify', 'plan', 'apply']",
+            "lock(resource: 'battlefield-production-platform')", 'timeout(time: 110', "choices: ['verify', 'plan', 'apply']",
             "env.JOB_NAME != 'battlefield-platform/observability' || env.CHANGE_ID", 'def source = checkout scm',
             "credentialsId: 'battlefield-production-kubeconfig'", "operation(params.ACTION == 'verify' ? 'verify' : 'plan')",
             'input message:', "submitter: 'whtan'", 'current.GIT_COMMIT != env.PLATFORM_REVISION', "operation('apply')")]
