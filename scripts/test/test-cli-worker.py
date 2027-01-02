@@ -1156,6 +1156,18 @@ class ExecuteTests(unittest.TestCase):
             worker.execute(self.args('apply'))
         self.assertEqual(self.applied, [])
 
+    def test_a_secret_replaced_during_the_approval_needs_a_new_plan(self):
+        self.checks = healthy(secret_matches=False)
+        worker.execute(self.args('plan'))
+        self.assertNotIn(SECRET, (self.directory / 'receipt.json').read_text() + (self.directory / 'plan.json').read_text())
+        with mock.patch.object(worker, 'production_worker_secret', lambda: 'another-' + SECRET):
+            with self.assertRaisesRegex(ValueError, 'worker secret changed since the reviewed plan'):
+                worker.execute(self.args('apply'))
+        self.assertEqual(self.applied, [])
+        self.assertNotIn('sha256', (self.directory / 'plan.json').read_text(), 'the digest stays in the private receipt')
+        worker.execute(self.args('apply'))
+        self.assertEqual(self.applied, [['sync-worker-secret']])
+
     def test_a_new_release_after_the_plan_needs_a_new_plan(self):
         self.checks = healthy(binary_current=False)
         worker.execute(self.args('plan'))
