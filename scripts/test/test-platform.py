@@ -222,7 +222,7 @@ runpy.run_path(sys.argv.pop(1),run_name='__main__')
             with self.subTest(changed=changed), self.assertRaises(ValueError):
                 platform.check_receipt(dict(receipt,**changed),args,'fingerprint')
 
-    def test_a_plan_approved_at_the_last_minute_is_still_valid_and_leaves_time_to_apply(self):
+    def test_the_owner_has_an_hour_to_approve_a_plan_that_stays_valid_and_has_time_to_apply(self):
         ages={'platform':platform,'k3s':platform,'observability':platform,'vm':module('vm_policy','foundation/scripts/vm-policy.py'),
               'cli':module('cli_worker','foundation/scripts/cli-worker.py')}
         reviewed={path.suffix[1:] for path in (ROOT/'services/jenkins').glob('Jenkinsfile.*') if 'input message:' in path.read_text()}
@@ -232,11 +232,16 @@ runpy.run_path(sys.argv.pop(1),run_name='__main__')
                 pipeline=(ROOT/f'services/jenkins/Jenkinsfile.{name}').read_text()
                 total, approval=(int(minutes) for minutes in re.findall(r"timeout\(time: (\d+), unit: 'MINUTES'\)",pipeline))
                 self.assertRegex(pipeline,r"timeout\(time: \d+, unit: 'MINUTES'\) \{\n\s+input message:")
+                self.assertEqual(approval,60)
                 self.assertGreaterEqual(script.RECEIPT_SECONDS,(approval+15)*60,'the checks before an apply also take time')
                 self.assertGreaterEqual(total,approval+35,'an apply must not be stopped halfway')
                 # The wait for another job's approval must not count towards this job's time limit.
                 lock_at, limit, stages=(pipeline.index(text) for text in ("lock(resource: 'battlefield-production-platform')",'timeout(','stages {'))
                 self.assertTrue(lock_at<limit<stages)
+                bound=re.search(r'^( *)withCredentials\(.*?^\1\}',pipeline,re.M|re.S).group()
+                self.assertIn('withEnv(["PLATFORM_ACTION=${action}"',bound)
+                self.assertNotIn('input message:',bound,'no credential stays readable during the approval')
+                self.assertEqual(pipeline.count('withCredentials('),1)
 
     def test_apply_rechecks_plan_consumes_receipt_then_verifies(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(lock.Path,'home',return_value=Path(tmp)):

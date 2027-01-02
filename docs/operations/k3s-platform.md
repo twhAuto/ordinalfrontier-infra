@@ -46,7 +46,7 @@ pipeline, preserves credentials and starts no builds. The delivery job still dep
 The job holds the same Jenkins resource and operator lock as host/VM operations
 and production delivery. It therefore queues behind a deployment, or temporarily
 queues delivery while awaiting review. An expired approval releases the lock.
-The job has a 90-minute overall limit, including the approval wait. First install
+The job has a 140-minute overall limit, including the approval wait. First install
 reads the entire 250 GiB retained disk to prove it is empty before formatting;
 that scan has a 30-minute limit, so allow substantially longer than a repeat
 apply. Duration depends on storage throughput and image downloads. If a run

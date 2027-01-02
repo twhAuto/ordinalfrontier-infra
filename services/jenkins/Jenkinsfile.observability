@@ -32,10 +32,12 @@ pipeline {
         }
         stage('Monitoring operation') {
             steps {
-                withCredentials([file(credentialsId: 'battlefield-production-kubeconfig', variable: 'KUBECONFIG')]) {
-                    script {
-                        // The receipt stays private. Publish the report of a failed step too: it is the diagnosis.
-                        def operation = { action ->
+                script {
+                    // Bind the credentials for each operation only: a build on another executor can read
+                    // them, and the approval can take long.
+                    def operation = { action ->
+                        withCredentials([file(credentialsId: 'battlefield-production-kubeconfig', variable: 'KUBECONFIG')]) {
+                            // The receipt stays private. Publish the report of a failed step too: it is the diagnosis.
                             try {
                                 withEnv(["PLATFORM_ACTION=${action}"]) {
                                     sh 'python3 services/scripts/observability.py "$PLATFORM_ACTION" --revision "$PLATFORM_REVISION" --receipt "$PLATFORM_PRIVATE/receipt.json" --report "artifacts/observability-$PLATFORM_ACTION.json"'
@@ -44,17 +46,17 @@ pipeline {
                                 archiveArtifacts artifacts: "artifacts/observability-${action}.*", allowEmptyArchive: true
                             }
                         }
-                        operation(params.ACTION == 'verify' ? 'verify' : 'plan')
-                        if (params.ACTION == 'apply') {
-                            timeout(time: 60, unit: 'MINUTES') {
-                                input message: "Review the plan above and observability-plan.diff for revision ${env.PLATFORM_REVISION}. Apply this plan?", ok: 'Apply reviewed plan', submitter: 'whtan'
-                            }
-                            def current = checkout scm
-                            if (current.GIT_COMMIT != env.PLATFORM_REVISION) {
-                                error('main changed during review; start a new plan.')
-                            }
-                            operation('apply')
+                    }
+                    operation(params.ACTION == 'verify' ? 'verify' : 'plan')
+                    if (params.ACTION == 'apply') {
+                        timeout(time: 60, unit: 'MINUTES') {
+                            input message: "Review the plan above and observability-plan.diff for revision ${env.PLATFORM_REVISION}. Apply this plan?", ok: 'Apply reviewed plan', submitter: 'whtan'
                         }
+                        def current = checkout scm
+                        if (current.GIT_COMMIT != env.PLATFORM_REVISION) {
+                            error('main changed during review; start a new plan.')
+                        }
+                        operation('apply')
                     }
                 }
             }
