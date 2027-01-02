@@ -87,7 +87,7 @@ class VMTests(unittest.TestCase):
         original = {'schema': 1, 'revision': 'a'*40, 'identity': 'inputs', 'state_digest': 'state', 'replace_os': False, 'created': time.time()}
         policy.receipt(original, 'a'*40, 'inputs', 'state', False)
         for change in ({'revision': 'b'*40}, {'identity': 'other'}, {'state_digest': 'changed'}, {'replace_os': True},
-                       {'created': time.time()-1801}, {'created': time.time()+60}):
+                       {'created': time.time()-policy.RECEIPT_SECONDS-5}, {'created': time.time()+60}):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 policy.receipt(dict(original, **change), 'a'*40, 'inputs', 'state', False)
 

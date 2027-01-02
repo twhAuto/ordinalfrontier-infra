@@ -14,6 +14,8 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
+# A reviewed plan stays valid for the approval wait in services/jenkins and the checks before an apply.
+RECEIPT_SECONDS = 4500
 spec = importlib.util.spec_from_file_location('bootstrap', ROOT / 'foundation/scripts/server.py')
 bootstrap = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bootstrap)
@@ -105,7 +107,7 @@ def check_receipt(receipt, args, identity):
     if receipt.get('schema') != 1 or receipt.get('revision') != args.revision or receipt.get('inputs') != identity:
         raise ValueError('Plan target, revision or encrypted inputs changed; run and review a new plan')
     age = time.time() - receipt.get('created', 0)
-    if age < 0 or age > 1800:
+    if not 0 <= age <= RECEIPT_SECONDS:
         raise ValueError('Plan expired; run and review a new plan')
 
 

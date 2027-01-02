@@ -6,7 +6,10 @@ pipeline {
         disableConcurrentBuilds()
         buildDiscarder(logRotator(numToKeepStr: '20'))
         timestamps()
-        timeout(time: 60, unit: 'MINUTES')
+        // Delivery and the other platform jobs hold the same resource. The time limit starts
+        // once the lock is held.
+        lock(resource: 'battlefield-production-platform')
+        timeout(time: 110, unit: 'MINUTES')
     }
     parameters {
         choice(name: 'ACTION', choices: ['plan', 'apply', 'verify'], description: 'Apply creates a fresh plan and pauses for owner review before changing the VM.')
@@ -29,33 +32,31 @@ pipeline {
         }
         stage('VM operation') {
             steps {
-                // Same resource as production delivery, including its smoke/recovery stages.
-                lock(resource: 'battlefield-production-platform') {
-                    withCredentials([
-                        file(credentialsId: 'host-inventory', variable: 'PLATFORM_INVENTORY'),
-                        file(credentialsId: 'host-vault-password', variable: 'PLATFORM_VAULT_PASSWORD'),
-                        file(credentialsId: 'host-sudo-password', variable: 'PLATFORM_SUDO_PASSWORD')
-                    ]) {
-                        script {
-                            def action = params.ACTION == 'verify' ? 'verify' : 'plan'
+                script {
+                    // Bind the credentials for each operation only: a build on another executor can read
+                    // them, and the approval can take long.
+                    def operation = { action ->
+                        withCredentials([
+                            file(credentialsId: 'host-inventory', variable: 'PLATFORM_INVENTORY'),
+                            file(credentialsId: 'host-vault-password', variable: 'PLATFORM_VAULT_PASSWORD'),
+                            file(credentialsId: 'host-sudo-password', variable: 'PLATFORM_SUDO_PASSWORD')
+                        ]) {
                             withEnv(["PLATFORM_ACTION=${action}", "VM_REPLACE_OS=${params.REPLACE_OS}"]) {
                                 sh './foundation/scripts/run-vm.sh'
                             }
-                            archiveArtifacts artifacts: "artifacts/vm-${action}.json", allowEmptyArchive: false
-                            if (params.ACTION == 'apply') {
-                                timeout(time: 10, unit: 'MINUTES') {
-                                    input message: "Review vm-plan.json for VM changes, disk capacity and replacement intent and revision ${env.PLATFORM_REVISION}. Apply this plan?", ok: 'Apply reviewed plan', submitter: 'whtan'
-                                }
-                                def current = checkout scm
-                                if (current.GIT_COMMIT != env.PLATFORM_REVISION) {
-                                    error('main changed during review; start a new plan.')
-                                }
-                                withEnv(["PLATFORM_ACTION=apply", "VM_REPLACE_OS=${params.REPLACE_OS}"]) {
-                                    sh './foundation/scripts/run-vm.sh'
-                                }
-                                archiveArtifacts artifacts: 'artifacts/vm-apply.json', allowEmptyArchive: false
-                            }
                         }
+                        archiveArtifacts artifacts: "artifacts/vm-${action}.json", allowEmptyArchive: false
+                    }
+                    operation(params.ACTION == 'verify' ? 'verify' : 'plan')
+                    if (params.ACTION == 'apply') {
+                        timeout(time: 60, unit: 'MINUTES') {
+                            input message: "Review vm-plan.json for VM changes, disk capacity and replacement intent and revision ${env.PLATFORM_REVISION}. Apply this plan?", ok: 'Apply reviewed plan', submitter: 'whtan'
+                        }
+                        def current = checkout scm
+                        if (current.GIT_COMMIT != env.PLATFORM_REVISION) {
+                            error('main changed during review; start a new plan.')
+                        }
+                        operation('apply')
                     }
                 }
             }

@@ -61,7 +61,8 @@ PUBLISHED = ('replace-with-',)
 RETIRED = 'local-development-capability-secret-change-me'
 HOST_UNITS = ['battlefield-agent-firewall', 'battlefield-mcp-bridge', 'battlefield-mcp-proxy', 'squid']
 LIBEXEC = '/usr/local/libexec/battlefield'
-RECEIPT_SECONDS = 1800
+# A reviewed plan stays valid for the approval wait in services/jenkins and the checks before an apply.
+RECEIPT_SECONDS = 4500
 MANAGED_SETTINGS = APPLICATION / 'infra/deploy/agent-vm/managed-settings.json'
 GUEST_CONFIG = '/etc/battlefield-agent/config.yaml'
 CATALOG_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,79}')
@@ -1413,9 +1414,10 @@ def reviewed_change(worker, args, secret):
     checks = worker.inspect(secret)
     repairs = worker.repairs(checks)
     receipt = Path(args.receipt)
+    secret_digest = hashlib.sha256(secret.encode()).hexdigest()
     if args.action == 'plan':
         write_report(receipt, {'schema': 1, 'revision': args.revision, 'created': time.time(), 'repairs': repairs,
-                               'release': checks.get('release')})
+                               'release': checks.get('release'), 'secret_sha256': secret_digest})
         return {'checks': checks, 'repairs': repairs, 'problems': worker.problems(checks), 'notices': notices(checks)}
     saved = json.loads(worker.private(receipt).read_text())
     age = time.time() - saved.get('created', 0)
@@ -1424,6 +1426,9 @@ def reviewed_change(worker, args, secret):
     # The release is part of the plan: a new delivery means a different worker binary.
     if saved.get('repairs') != repairs or saved.get('release') != checks.get('release'):
         raise ValueError('The CLI worker changed since the reviewed plan; run and review a new plan')
+    # The job reads the secret again after the approval; the repairs alone do not show that it was replaced.
+    if saved.get('secret_sha256') != secret_digest:
+        raise ValueError('The production worker secret changed since the reviewed plan; run and review a new plan')
     receipt.unlink()  # A failure or interruption consumes the approval.
     if repairs:
         worker.apply(repairs, secret)

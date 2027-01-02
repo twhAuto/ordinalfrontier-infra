@@ -143,10 +143,11 @@ Choose **Build with Parameters**:
   mode, and archives `platform-plan.json` with revision, target identity and task
   outcomes. No infrastructure apply occurs.
 - **apply**: makes a fresh plan in the same build, archives its report, and waits
-  up to ten minutes for the registered approver to select **Apply reviewed plan**. Review changed
-  tasks and the target/revision before approving. Main must still point to the
-  same commit. The runner checks input fingerprints and receipt age, reruns the
-  plan under the host lock, and rejects a different change digest. It consumes
+  up to an hour for the registered approver to select **Apply reviewed plan**. Without
+  an approval the build stops and changes nothing. Review changed tasks and the
+  target/revision before approving. Main must still point to the same commit. The
+  runner checks input fingerprints and receipt age, reruns the plan under the host
+  lock, and rejects a different change digest. It consumes
   the receipt before mutation, applies, then verifies. A failed or interrupted
   apply needs a fresh build and approval.
 - **verify**: checks the installed host foundation and data contract without
@@ -172,12 +173,15 @@ They do not publish raw diffs, decrypted inputs, module output, or credentials. 
 bounded task-level preview; use the interactive bootstrap on a trusted terminal
 when detailed diagnostics are needed. A successful verify covers current host
 roles, not complete service/application reconstruction. The receipt expires after
-30 minutes and lives outside the checkout; it is removed with private build state.
+75 minutes, which covers the approval wait and the checks before an apply. It lives
+outside the checkout and is removed with private build state.
 
 The Jenkins [Lockable Resources](https://www.jenkins.io/doc/pipeline/steps/lockable-resources/)
-resource `battlefield-production-platform` covers the host job's plan/review/apply
-and the whole application delivery, including smoke tests and
-recovery. Separate jobs can queue while approval is pending.
+resource `battlefield-production-platform` covers the plan, review and apply of every
+platform job and the whole application delivery, including smoke tests and
+recovery. A job that waits for approval keeps the resource, so a delivery or another
+platform job waits with it; abort the waiting build to let them start. A job's own time
+limit begins once it holds the resource.
 
 A second, OS-level lock at the registered operator's
 `~/.local/state/battlefield/bootstrap.lock` coordinates workstation Ansible applies,
