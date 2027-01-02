@@ -123,7 +123,7 @@ elif 'pg_dump' in text or 'pg_restore' in text:
         if os.environ.get('STALL_TRANSPORT'): time.sleep(300)
         # Like the pod's BusyBox timeout: stop after the seconds it was given.
         remote=args[args.index('--')+1:]
-        assert remote[0]=='timeout', remote
+        assert remote[:2]==['timeout',os.environ['BACKUP_TIMEOUT'].removesuffix('s')], remote
         time.sleep(int(remote[1])); ended.write_text('pod'); sys.exit(143)
     if step=='pg_dump': print('synthetic dump')
     else:
