@@ -59,7 +59,7 @@ it. Everything else is refused, also between pods of the namespace:
 | API | 8080 | Tunnel, frontend, Prometheus |
 | Frontend | 8080 | Tunnel |
 | Engine | 8081 | Prometheus |
-| AI gateway | 8084 | Agent, by a policy in the application's own manifests |
+| AI gateway | 8084 | Agent and Prometheus, by a policy in the application's own manifests |
 | PostgreSQL | 5432 | API, engine, AI gateway, migration |
 | Tunnel | 2000 | Prometheus |
 | OpenTelemetry Collector | 4317, 4318 | API, engine, AI gateway, agent |
@@ -81,8 +81,9 @@ the sender sees a refused connection or a timeout, and a scrape target goes unhe
   itself.
 - **Node traffic is not limited.** Health probes, `kubectl port-forward` and `kubectl exec` work
   for every pod, and so does the AI worker's bridge, which is a port forward.
-- **Ports, not paths.** Prometheus can open the API's whole port, so the application's sign-in
-  still protects `/v1` there.
+- **Ports, not paths.** Prometheus can open the whole port of the API and the AI gateway, so the
+  application's sign-in still protects `/v1`, and the worker secrets and model tokens protect the
+  gateway. In turn an agent can read the gateway's `/metrics`, which count requests by route.
 - **A new pod waits a moment.** K3s lets it through the policies a second or two after it
   starts. A program that connects at its start has to try again in the same pod, because a
   replacement pod waits again. The migration connects once, so its
