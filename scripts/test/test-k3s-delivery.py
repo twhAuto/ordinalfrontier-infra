@@ -116,12 +116,15 @@ elif 'exec battlefield-postgres-0' in text and 'psql' in text:
 elif 'pg_dump' in text or 'pg_restore' in text:
     step='pg_dump' if 'pg_dump' in text else 'pg_restore'
     if os.environ.get('STALL')==step:
-        import time
-        if os.environ.get('STALL_TRANSPORT'): time.sleep(60)
+        import signal,time
+        ended=Path(os.environ['FIXTURE'],'stall-ended-by')
+        def stopped(*_): ended.write_text('local'); os._exit(143)
+        signal.signal(signal.SIGTERM,stopped)
+        if os.environ.get('STALL_TRANSPORT'): time.sleep(300)
         # Like the pod's BusyBox timeout: stop after the seconds it was given.
         remote=args[args.index('--')+1:]
-        assert remote[0]=='timeout', remote
-        time.sleep(int(remote[1])); sys.exit(143)
+        assert remote[:2]==['timeout',os.environ['BACKUP_TIMEOUT'].removesuffix('s')], remote
+        time.sleep(int(remote[1])); ended.write_text('pod'); sys.exit(143)
     if step=='pg_dump': print('synthetic dump')
     else:
         # The real pg_restore --list stops after the table of contents; the script must drain the rest.
@@ -189,10 +192,10 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
             + ''.join(k+'='+repr(v)+'\n' for k,v in (values or {}).items())+code)
         p.chmod(0o755)
 
-    def run_script(self, name, *args, ok=True, **settings):
+    def run_script(self, name, *args, ok=True, timeout=45, **settings):
         self.log.write_text('')
         result=subprocess.run(['bash',str(self.project/'delivery/scripts'/name),*args], env=self.env|settings,
-                              capture_output=True,text=True,timeout=45)
+                              capture_output=True,text=True,timeout=timeout)
         self.assertEqual(result.returncode==0,ok,(result.stdout,result.stderr))
         self.calls=[json.loads(line) for line in self.log.read_text().splitlines()]
         return result
@@ -360,12 +363,14 @@ elif 'apply' in args and '-f' in args and args[args.index('-f')+1]=='-': sys.std
 
     def test_stalled_backup_fails_fast_without_migration_or_partial_dump(self):
         # The pod's deadline ends a stalled step; the local deadline (15 s later) ends a stalled exec stream.
-        for step,transport,label,limit in (('pg_dump','','pg_dump',10),('pg_restore','','pg_restore --list',10),
-                                           ('pg_dump','1','pg_dump',30)):
+        # The stalled command records which one ended it, because a busy server makes any total time useless.
+        for step,transport,label,deadline in (('pg_dump','','pg_dump','pod'),('pg_restore','','pg_restore --list','pod'),
+                                              ('pg_dump','1','pg_dump','local')):
             with self.subTest(step=step,transport=bool(transport)):
-                started=time.monotonic()
-                result=self.run_script('deploy.sh','f'*40,ok=False,STALL=step,STALL_TRANSPORT=transport,BACKUP_TIMEOUT='1s')
-                self.assertLess(time.monotonic()-started,limit)
+                result=self.run_script('deploy.sh','f'*40,ok=False,timeout=180,STALL=step,STALL_TRANSPORT=transport,BACKUP_TIMEOUT='1s')
+                ended=self.directory/'stall-ended-by'
+                self.assertEqual(ended.read_text(),deadline)
+                ended.unlink()
                 self.assertIn(f'Database backup failed: {label} did not finish within 1s; refusing migration.',result.stderr)
                 self.assertFalse((self.directory/'migration.yaml').exists())
                 self.assertFalse(any('battlefield-migrate' in c for c in self.calls))
