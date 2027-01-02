@@ -367,7 +367,7 @@ def main():
                             ('battlefield-api', 8080, '/readyz', 200),
                             ('battlefield-api', 8080, '/v1/profile', 401),
                             ('battlefield-frontend', 8080, '/livez', 200),
-                            ('battlefield-ai-gateway', 8084, '/healthz', 204)]:
+                            ('battlefield-ai-gateway', 8084, '/internal/agent/enabled', 401)]:
                         private_probe(env, work, service, port, path, status)
                 exercise_delivery(command, select, lambda *names: inspect_delivery(env, args.evidence_dir, *names), probe, previous, current, report)
 
